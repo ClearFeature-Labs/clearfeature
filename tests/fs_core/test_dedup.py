@@ -51,7 +51,7 @@ def test_in_run_duplicate_skipped():
     assert len(new) == 1 and dup == 1
 
 
-# --- fingerprint-aware dedup (D9 Case C auditability,) ---------------
+# --- fingerprint-aware dedup (D9 Case C auditability) ----------------
 
 def test_same_value_same_ts_different_fingerprint_kept_as_recompute():
     # D9 Case C: equal freshness, equal output value, different inputs -> the

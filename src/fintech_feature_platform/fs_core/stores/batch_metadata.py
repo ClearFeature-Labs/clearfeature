@@ -1,4 +1,4 @@
-"""Durable batch job/chunk metadata store (async Postgres audit projection, ).
+"""Durable batch job/chunk metadata store (async Postgres audit projection).
 
 The Metadata Writer projects ``BatchChunkRequested`` (accepted/requested) and
 ``BatchChunkProcessed`` (completion) into ``batch_jobs`` / ``batch_chunks``. This is a

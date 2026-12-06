@@ -53,7 +53,7 @@ Feature API:
 | Path | Group |
 |---|---|
 | `GET /health` | public (returns only `{"status":"ok"}`) |
-| `GET /ready` | public (readiness: bounded dependency categories `ok|failed|timeout` only — never secrets or exception text;) |
+| `GET /ready` | public (readiness: bounded dependency categories `ok|failed|timeout` only — never secrets or exception text) |
 | `POST /v1/features/latest` · `history` · `consistency-check` | service_or_operator |
 | `POST /v1/feature-requests` · `/compute` · `GET /{request_id}` | service_or_operator |
 | `POST /v1/model-scores` | service_or_operator |

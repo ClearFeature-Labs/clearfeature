@@ -6,7 +6,7 @@ overlay resolver so the freshly submitted payloads are served from memory rather
 read back from MinIO/Postgres.
 
 This is an **internal library helper**, not an HTTP compute API. The legacy
-``POST /v1/features/compute-direct`` route that used to wrap it was removed in;
+``POST /v1/features/compute-direct`` route that used to wrap it was removed;
 the online compute path is Kafka-first (``POST /v1/feature-requests``). The remaining
 callers are ``api/backfill.py`` (raw-JSON backfill / table import) and the acceptance
 script.

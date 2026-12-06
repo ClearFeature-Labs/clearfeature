@@ -2,7 +2,7 @@
 
 The online compute event must be *self-contained*: a worker can locate and read the
 raw reports from object storage using the report descriptors alone, without querying
-Postgres (ADR-0002). Events carry references and metadata only — never raw payloads.
+Postgres. Events carry references and metadata only — never raw payloads.
 
 These are boring stdlib dataclasses with deterministic JSON (``sort_keys=True``) so
 tests can assert exact serialization. ``object_key`` is internal event metadata; the
@@ -556,9 +556,9 @@ class ModelScoreWriteRequested:
 class BatchItem:
     """One entity for a batch chunk, sourced one of two ways (never both):
 
-    - ``inline_sources`` (inline batch, ): ``api.direct_compute.InlineSource``
+    - ``inline_sources`` (inline batch): ``api.direct_compute.InlineSource``
       shape as plain dicts (``{source_name: {report_type, report_ts(iso), payload}}``);
-    - ``source_refs`` (dataset-scoped, ): ``{source_name: report_ref}`` — the
+    - ``source_refs`` (dataset-scoped): ``{source_name: report_ref}`` — the
       report is already landed, so the chunk event carries a **reference only**, never a
       payload/object_key. The worker resolves it via ``raw_reports_meta`` + payload store.
     """
@@ -849,7 +849,7 @@ def build_idempotency_key(
     """Deterministic idempotency key for the logical compute request.
 
     Covers the entity, the requested outputs, and the exact report contents, so an
-    identical resubmission yields the same key (ADR-0004 idempotency intent).
+    identical resubmission yields the same key (idempotency intent).
     """
     digest_src = json.dumps(
         {

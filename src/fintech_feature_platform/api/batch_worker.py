@@ -59,7 +59,7 @@ def _emit_feature_updates(
     batch_job_id: str,
     manifest_id: str | None,
 ) -> None:
-    """Shared emitter seam for the batch worker (offline-first FeatureUpdated,)."""
+    """Shared emitter seam for the batch worker (offline-first FeatureUpdated)."""
     emit_feature_updates(
         publisher=backend.events,
         view_def=view_def,

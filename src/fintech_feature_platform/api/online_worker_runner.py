@@ -203,7 +203,7 @@ def process_next(
     metrics.incr("online_requests_total", {"outcome": result.status})
     elapsed_s = max(0.0, (datetime.now(tz=UTC) - started).total_seconds())
     metrics.observe("online_request_latency_ms", elapsed_s * 1000)
-    # LEVEL 1 whole-operation duration (; same wall-clock boundary
+    # LEVEL 1 whole-operation duration (same wall-clock boundary
     # as the legacy ms metric, in seconds with operation-scale buckets).
     metrics.observe("fsp_online_operation_duration_seconds", elapsed_s)
     if result.status not in ("ok", "deadline_expired"):

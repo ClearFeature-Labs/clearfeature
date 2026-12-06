@@ -101,7 +101,7 @@ class Settings:
     # Per-runtime DB pool budgets are realized in DEPLOYMENT, not here: each compose
     # service sets FSP_DB_POOL_SIZE to its runtime's budget (api=10, batch=4, ...) —
     # the process itself cannot know which runtime it is. (The four never-consumed
-    # FSP_<role>_DB_POOL_SIZE settings were removed in.)
+    # FSP_<role>_DB_POOL_SIZE settings were removed.)
     # Batch pause + rate limits (online SLO wins; batch is throttled/preemptible).
     batch_rate_limit_items_per_sec: float = 0.0   # 0 = unlimited
     batch_rate_limit_chunks_per_sec: float = 0.0  # 0 = unlimited

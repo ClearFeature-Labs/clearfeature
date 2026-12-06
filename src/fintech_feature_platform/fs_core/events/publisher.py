@@ -129,7 +129,7 @@ class KafkaEventPublisher:
         self._flush_timeout_s = flush_timeout_s
 
     def ping(self, timeout_s: float = 2.0) -> None:
-        """Bounded broker-connectivity check (readiness,).
+        """Bounded broker-connectivity check (readiness).
 
         A cluster-metadata request over the EXISTING producer (librdkafka handles are
         thread-safe): no topic writes, no consumer-group effects. Raises on failure.

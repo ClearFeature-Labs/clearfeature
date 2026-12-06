@@ -200,7 +200,7 @@ class FeatureWriteSet:
     run_id: str | None = None
     correlation_id: str | None = None
     write_policy: str = "online_first"
-    # Per-node F2 status (OK/DEGRADED/SKIPPED,). In-process observability only —
+    # Per-node F2 status (OK/DEGRADED/SKIPPED). In-process observability only —
     # NOT serialized (the Offline Writer does not need it); reconstructs empty via from_dict.
     node_statuses: Mapping[str, str] = field(default_factory=dict)
 

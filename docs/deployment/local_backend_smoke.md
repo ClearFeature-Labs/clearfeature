@@ -27,7 +27,7 @@ bash scripts/run_local_backend_smoke.sh
 
 - Not HA, failover, or durability under crash (single-node stateful services).
 - Not scale (no 20M items; T1 arithmetic lives in the beta acceptance pack).
-- Not security (dev credentials, no TLS ).
+- Not security (dev credentials, no TLS).
 - Not full semantic correctness — that is the Docker-free suite (960+ tests) and
   `scripts/run_beta_acceptance.py` (46 checks). This smoke proves the *runtime wiring*.
 

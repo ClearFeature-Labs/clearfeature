@@ -32,8 +32,8 @@ Configuration (env):
     FSP_REGISTRY_PATH     registry YAML holding the pd_score digest pin
                           (defaults to the demo registry)
     FSP_SECURITY_MODE / FSP_ENVIRONMENT / FSP_API_KEYS
-                          this service's OWN accepted-key registry (;
-                          shared security module, `Authorization: Bearer`)
+                          this service's OWN accepted-key registry
+                          (shared security module, `Authorization: Bearer`)
     FSP_FEATURE_API_KEY   the service-role key it presents to the Feature API
     FSP_DECISION_INCLUDE_FEATURES
                           "1" -> include the synthetic input vector in responses

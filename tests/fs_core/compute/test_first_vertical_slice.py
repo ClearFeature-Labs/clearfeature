@@ -278,7 +278,7 @@ def test_unknown_udf_id_raises():
         )
 
 
-# --- per-feature temporal metadata (D3/D9,) -------------------------
+# --- per-feature temporal metadata (D3/D9) --------------------------
 
 def _multi_source_stamps():
     return {

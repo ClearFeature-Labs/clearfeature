@@ -63,7 +63,7 @@ class ComputeOutcome:
     # "noop"), or "disabled" when write_online=False. Never rely on truthiness.
     online_written: dict[str, str]
     duplicates_skipped: int = 0
-    # Per-node F2 status (OK/DEGRADED/SKIPPED,); values-free observability.
+    # Per-node F2 status (OK/DEGRADED/SKIPPED); values-free observability.
     node_statuses: dict[str, str] = field(default_factory=dict)
 
 

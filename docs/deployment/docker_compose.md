@@ -70,6 +70,13 @@ The app containers get real `FSP_*` settings (see `api/settings.py`) wired to th
 Docker-network names in `docker-compose.yml` (`x-app-env`). Host-side tools use the
 localhost equivalents listed in `.env.example`.
 
+Postgres connections per app process: one data-plane `psycopg_pool` pool sized by
+`FSP_DB_POOL_SIZE` (default 4; `0` = legacy fresh connection per operation, the rollback
+lever) plus a dedicated one-connection readiness-probe pool. `docker-compose.yml` sets
+per-service budgets (`api` 10; `offline-writer`, `metadata-writer`, `batch-worker` 4;
+`online-worker`, `model-score-writer`, `propagation-worker` 2). Keep the sum over all
+processes and replicas under `POSTGRES_MAX_CONNECTIONS` (default 100).
+
 ## 4. Why Redpanda has two listeners
 
 A Kafka broker tells clients where to connect via its *advertised* address. One address
@@ -100,7 +107,7 @@ starts (`service_completed_successfully` gating).
   re-maps future keys; the disorder window is absorbed by D9 CAS / offline dedup /
   idempotent metadata projection. Prefer a quiet window anyway.
 - Scaling consumers: `docker compose up -d --scale batch-worker=4 --wait`. Remember
-  each replica opens its own DB pool (`FSP_DB_POOL_SIZE`) — keep the sum of pools under
+  each replica opens its own DB pools (§3) — keep the sum of pools under
   `POSTGRES_MAX_CONNECTIONS`.
 
 ## 5. Why host ports bind to 127.0.0.1
@@ -149,12 +156,12 @@ Easy (mechanical — the contracts are already shaped for it):
 | `depends_on: service_healthy` | initContainers / probe gating |
 
 Hard (real engineering, not translation): Postgres HA (Patroni/operator or managed;
-plus partitioning per docs/13 tier M); Redpanda 3+ brokers with real rack awareness;
+plus partitioning for tier M); Redpanda 3+ brokers with real rack awareness;
 Valkey HA or an explicit rebuild-from-offline strategy (the online store is a derived
 cache of offline history — rebuild is the honest DR plan); MinIO distributed mode or an
 external S3; backup/restore drills; TLS everywhere + a secrets manager; monitoring/alerting
 (metrics endpoint exists, the stack is the client's); failover tests.
 
-Sizing/scale-out beyond tier M is trigger-gated: see the T1/T2/T3 table in
-`docs/beta_acceptance/walkthrough_energy_backfill_t1.md` — do not adopt Spark/ClickHouse
+Sizing/scale-out beyond tier M is trigger-gated: see the T1/T2/T3 trigger checks in
+`scripts/run_beta_acceptance.py` (section D) — do not adopt Spark/ClickHouse
 et al. without a measured trigger.

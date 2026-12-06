@@ -1,4 +1,4 @@
-"""Tests for the request-scoped result store (hybrid values,)."""
+"""Tests for the request-scoped result store (hybrid values)."""
 
 from datetime import UTC, datetime
 

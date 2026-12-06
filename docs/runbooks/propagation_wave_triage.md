@@ -1,8 +1,8 @@
 # Runbook — propagation wave triage
 
 When a feature with **reactive** dependents is written, the platform emits a values-free
-`FeatureUpdated` and the reactive worker debounces + runs an **offline-only** recompute wave
-. Waves are bounded child runs with counts-only accounting.
+`FeatureUpdated` and the reactive worker debounces + runs an **offline-only** recompute wave.
+Waves are bounded child runs with counts-only accounting.
 
 ## Symptoms
 - Dependent (F2/F3) features look stale relative to their inputs.

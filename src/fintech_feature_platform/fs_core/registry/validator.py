@@ -97,7 +97,7 @@ def validate_registry(registry: Registry) -> None:
 def _validate_dependency_graph(
     view: FeatureViewDef, features_by_name: dict[str, FeatureDef]
 ) -> None:
-    """Reject dependency cycles and chains deeper than the view's cap (F2,).
+    """Reject dependency cycles and chains deeper than the view's cap (F2).
 
     ``depth(feature)`` = 0 for a feature with no feature-dependencies, else
     ``1 + max(depth(dep))`` — the longest dependency chain rooted at the feature. The

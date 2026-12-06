@@ -126,7 +126,7 @@ check "all containers up" 0 "$UNHEALTHY"
 # This step only reads ENDPOINT_POLICY, a plain module-level dict with no security
 # dependency — AUTOSTART=0 stops each module from building a live app on import, so
 # this host-side helper needs NO security env at all and cannot print the dev-bypass
-# warning (: that warning used to appear here, confusingly, right after the
+# warning (that warning used to appear here, confusingly, right after the
 # "no disabled-mode warning" check above — which correctly inspects the SECURE
 # containers' own logs and is unrelated to this one-shot policy-dict reader).
 GIT_COMMIT="$(git rev-parse HEAD)"

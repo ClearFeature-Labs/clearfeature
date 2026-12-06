@@ -67,5 +67,5 @@ monitoring/alerting, restore and failover drills. The service contracts (env-dri
 configuration, one-image-many-commands, health checks) are shaped for that
 migration — see `../deployment/docker_compose.md` §8.
 
-Technical depth: the architecture overview in this document (design), `../audit/` (verified
-as-built state, endpoint policy, runbooks), `../security/minimum_security.md`.
+Technical depth: the architecture overview in this document (design), `../runbooks/`
+(runbooks), `../security/minimum_security.md` (endpoint policy).
