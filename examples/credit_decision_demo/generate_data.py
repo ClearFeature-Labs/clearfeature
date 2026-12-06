@@ -3,7 +3,7 @@
 
 Usage:
     python examples/credit_decision_demo/generate_data.py \
-        --clients 30000 --seed 42 --currency USD --output.demo-data/credit_decision
+        --clients 30000 --seed 42 --currency USD --output .demo-data/credit_decision
 
 Outputs one ingestion-ready JSONL per source (each line is the platform's JsonlReportRow
 shape), labels.csv, and manifest.json with generation metadata. Deterministic: same

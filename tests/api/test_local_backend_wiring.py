@@ -55,7 +55,7 @@ def _apply_schema() -> None:
 
 def test_local_backend_read_round_trip(monkeypatch):
     # Seeds the real local online (Valkey) + offline (Postgres) stores directly, then
-    # exercises the read APIs over them. The compute-direct route was removed in Task
+    # exercises the read APIs over them. The compute-direct route was removed.
     # The Kafka-first ingest path (MinIO payload + event) is covered elsewhere.
     pytest.importorskip("minio")
     pytest.importorskip("psycopg")

@@ -1,7 +1,7 @@
 """Unit tests for the internal ``persist_and_compute`` helper (backfill/import engine).
 
 The legacy ``POST /v1/features/compute-direct`` HTTP route and its ``run_direct_compute``
-wrapper were removed in; these tests exercise the remaining library function
+wrapper were removed; these tests exercise the remaining library function
 directly. (The route's 404 guard lives in ``test_app.py``.)
 """
 

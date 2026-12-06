@@ -8,8 +8,7 @@ These contracts are implementation targets. Not every endpoint must be implement
 
 Everything below in this file predates authentication and the availability clock;
 where it conflicts, the following rules and the executable inventory win
-(`ENDPOINT_POLICY` in `api/app.py` / `examples/.../model_service.py`, exported in the
-0075A audit):
+(`ENDPOINT_POLICY` in `api/app.py` / `examples/.../model_service.py`):
 
 - **Observability endpoints**: `GET /health` (liveness), `GET /ready`
   (role readiness, 200/503, bounded categories only), per-process `GET /metrics`
@@ -177,7 +176,7 @@ Every request names `view` + `view_version`, and every report carries
 `payload` (`schema_version` defaults to `"v1"`; an optional caller-supplied
 `report_ref` may be attached to a report for stable identity). Ref-only report
 reuse is NOT part of the current contract — the legacy `/v1/raw-reports` +
-ref-reuse subsystem was removed in ; online reports are always inline.
+ref-reuse subsystem was removed; online reports are always inline.
 
 Response example:
 
@@ -701,7 +700,7 @@ built, also reports `manifest_ids=[manifest_id]`).
 (`docs/20_feature_project_quickstart.md`). `include_duplicate_items` is a
 singular-scope option only: an explicit `true` on `source_dataset_manifests` is
 rejected with a bounded 400 before any job or publish (the multi-manifest join always
-collapses exact-duplicate re-ingested bindings — ).
+collapses exact-duplicate re-ingested bindings).
 
 **Deferred:** `report_refs`/date-range/object-store/SQL scopes; job types beyond
 feature compute; `write_offline=false`.

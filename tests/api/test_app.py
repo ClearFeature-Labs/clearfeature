@@ -1,7 +1,7 @@
 """Tests for /health, the read APIs (latest/history), and removed legacy routes.
 
 The legacy report_ref subsystem (POST /v1/raw-reports, POST /v1/features/compute) was
-removed in. Read-API tests seed the online/offline stores directly (no compute
+removed. Read-API tests seed the online/offline stores directly (no compute
 route dependency) so they remain valid after /v1/features/compute-direct is removed too.
 """
 

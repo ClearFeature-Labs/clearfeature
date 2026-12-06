@@ -1,4 +1,4 @@
-# Credit-decision demo ()
+# Credit-decision demo
 
 A minimal international credit-decision showcase built entirely on the real platform
 paths. **All data, labels, and the model are synthetic** — generated, deterministic, and
@@ -102,7 +102,7 @@ POST demo-model-service /v1/credit/decision {user_id, application_id}
   not a production behavior. Keys guide: `docs/security/minimum_security.md`.
 
 One command (batch flow + online validation + evidence under
-`artifacts/credit_online_demo/`):
+`artifacts/credit_online_model_service/`):
 
 ```bash
 bash scripts/run_credit_online_demo.sh            # fresh volumes, 4 batch workers

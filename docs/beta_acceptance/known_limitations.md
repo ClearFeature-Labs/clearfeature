@@ -11,24 +11,23 @@ Nothing here contradicts a beta promise; each item states its impact and path fo
   `scripts/run_local_backend_smoke.sh`. The default suite and the acceptance runner are
   deliberately Docker-free.
 - **20–30M-scale run is arithmetic/checklist only**: no local execution of a real 20M-item
-  job; walkthrough 4 carries the tier-M arithmetic and the T1 trigger checklist instead.
+  job; the acceptance runner (`scripts/run_beta_acceptance.py`, section D) carries the
+  tier-M arithmetic and the T1 trigger checklist instead.
 
-## Deferred hardening (documented in the owning tasks)
+## Deferred hardening
 
-- **In-memory debounce** : propagation debounce is per-process; a crash between
+- **In-memory debounce**: propagation debounce is per-process; a crash between
   observe and flush replays safely (idempotent) but re-does work. Durable/timed debounce
   is post-beta hardening.
 - **F3 in the propagation daemon defers**: the beta daemon wires no model runner, so F3
   wave units are counted `skipped` (explicit, visible in wave accounting). Nightly F3
   batches call `compute_model_feature_batch` with their runner directly.
-- **No value→source lineage index** : lineage resolves `report_refs` only from
+- **No value→source lineage index**: lineage resolves `report_refs` only from
   caller-supplied refs or a `manifest_id`; otherwise it returns an explicit
   `source_report_refs_not_available` gap. Auto-derivation is future lineage hardening.
 - **fsctl process metrics**: publish/promote/rollback run in a separate CLI process, so
   the in-process metrics recorder does not count them; promotion **records** are the audit
   trail instead.
-- **No DB connection pooling** in the local backend (per-store connections); adequate for
-  tier S, revisit for sustained tier-M load.
 - **Inline batch mode carries payloads in Kafka events by design** (alpha convenience,
   capped at 1000 items). The beta-scale path is the ref-only manifest job; inline stays
   for small ad-hoc batches only.
@@ -57,10 +56,11 @@ Nothing here contradicts a beta promise; each item states its impact and path fo
 
 - **No real MLflow runner**: the `ModelRunner` seam + digest verification are in place and
   tested with the deterministic fake; loading real artifacts from MLflow is a deployment
-  concern (M4 constraints already encoded).
-- **No production Grafana/Prometheus deployment and no alert routing**: O1 metrics exist
-  (endpoint + instrumentation); the monitoring/alerting stack is the client's choice
-. "Metrics exist **and alert**" therefore reads: metrics exist
+  concern (the seam already encodes the pinned `uri` + `digest` and batch-only scoring).
+- **No production Grafana/Prometheus deployment and no alert routing**: metrics exist
+  (endpoint + instrumentation; `docs/21_observability_contract.md`); the
+  monitoring/alerting stack is the client's choice.
+  "Metrics exist **and alert**" therefore reads: metrics exist
   and are alert-*able* via the snapshot endpoint.
 - **No hosted registry / real VCS approval API**: bundles + pointers are local filesystem;
   approvals are recorded from `--approved-by` input. Bank-grade approval *rules* are
@@ -71,5 +71,5 @@ Nothing here contradicts a beta promise; each item states its impact and path fo
 ## Escalation
 
 If a limitation above blocks a concrete client scenario, escalate to the platform owner
-with the walkthrough number + failing expectation; do not work around a listed limitation
+with the affected scenario + failing expectation; do not work around a listed limitation
 by disabling a guard (D9, pause, budget, lifecycle) — the guards are the product.

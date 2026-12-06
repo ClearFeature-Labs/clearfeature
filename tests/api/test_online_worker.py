@@ -235,7 +235,7 @@ def test_handler_compute_failure_on_unknown_view():
     assert backend.events.published == []
 
 
-# --- per-feature data_ts (D3/D9,) -----------------------------------
+# --- per-feature data_ts (D3/D9) ------------------------------------
 
 _TAX_OBJECT_KEY = "mem://rep_tax_worker"
 _TAX_TS = datetime(2026, 6, 27, 14, tzinfo=UTC)

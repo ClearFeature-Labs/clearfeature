@@ -34,7 +34,7 @@ fresher online one. It is globally off by default and must be requested explicit
   own; a refresh failure must never fail the chunk.
 - Do **not** raise the refresh budget to the point that batch starves online worker capacity.
 
-## COPY / Postgres bulk-writer smoke (from)
+## COPY / Postgres bulk-writer smoke
 The bulk offline writer uses Postgres `COPY` for chunk-level appends. To smoke it locally:
 
 ```bash

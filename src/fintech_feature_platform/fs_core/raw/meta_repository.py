@@ -95,8 +95,8 @@ def raw_meta_conflicts(a: RawReportMeta, b: RawReportMeta) -> bool:
 
 def is_availability_correction(existing: RawReportMeta, incoming: RawReportMeta) -> bool:
     """True when the SAME report (identity matches) arrives with a different trusted
-    availability — an auditable metadata correction, never a silent duplicate
-. Only a source-provided incoming value corrects; ingestion-time
+    availability — an auditable metadata correction, never a silent duplicate.
+    Only a source-provided incoming value corrects; ingestion-time
     availability on a rerun is expected to differ and stays a duplicate no-op."""
     if raw_meta_conflicts(existing, incoming):
         return False

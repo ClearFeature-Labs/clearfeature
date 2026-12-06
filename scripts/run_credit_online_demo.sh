@@ -7,7 +7,7 @@
 # doubles as the earlier regression proof), then validates online decisions:
 # seven golden segments batch-vs-online, >=50 decisions with a concurrent burst,
 # latency targets, a service restart, and a "nothing entered Kafka" check.
-# Evidence lands in artifacts/credit_online_demo/. SYNTHETIC data only.
+# Evidence lands in artifacts/credit_online_model_service/. SYNTHETIC data only.
 #
 # Usage:
 #   bash scripts/run_credit_online_demo.sh [--workers 4] [--clients 2000] [--seed 42]

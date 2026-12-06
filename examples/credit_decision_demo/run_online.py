@@ -11,7 +11,7 @@ populated offline history:
   3. >= 50 sequential + a concurrent burst of decisions: latency, errors, timeouts;
   4. restart demo-model-service: same digest, same score after reload;
   5. Kafka high-watermark check: the decision path publishes NOTHING to fp.* topics;
-  6. evidence written to artifacts/credit_online_demo/ (report.json + samples).
+  6. evidence written to artifacts/credit_online_model_service/ (report.json + samples).
 
 Driver-only file: it may use host-side backend seams for EXPECTED values (offline
 reads), like every other demo driver. The model service itself never touches stores.

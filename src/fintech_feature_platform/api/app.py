@@ -11,8 +11,8 @@ Endpoints: the Kafka-first request API (``POST /v1/feature-requests``,
 ``/v1/feature-requests/compute``, ``GET /v1/feature-requests/{request_id}``) plus the
 read APIs (``/v1/features/latest``, ``history``, ``consistency-check``,
 ``training-datasets/build``). The legacy synchronous compute routes were removed: the
-report_ref subsystem (``/v1/raw-reports`` + ``/v1/features/compute``) in  and
-``/v1/features/compute-direct`` in . Online compute is Kafka-first only.
+report_ref subsystem (``/v1/raw-reports`` + ``/v1/features/compute``) and
+``/v1/features/compute-direct``. Online compute is Kafka-first only.
 
 Run the server with:
 
@@ -526,7 +526,7 @@ def _submit_feature_request(
         event_ts=event_ts,
         expires_at=expires_at,
     )
-    # Publish failure raises -> request is not reported as accepted (ADR-0001).
+    # Publish failure raises -> request is not reported as accepted.
     backend.events.publish(FEATURE_COMPUTE_ONLINE, entity.encoded(), event)
 
     # Best-effort: initialize request status. A status-store failure must NOT fail the
@@ -1349,7 +1349,7 @@ def create_app(
         # Kafka-first async batch: validate + planner-expand, deterministically chunk the
         # scope, create job status, then publish one BatchChunkRequested per chunk. No
         # synchronous compute; the batch worker computes each chunk. Two scopes: inline
-        # (payloads in the event) and source_dataset_manifest (refs only, ).
+        # (payloads in the event) and source_dataset_manifest (refs only).
         if request.chunk_size <= 0 or request.chunk_size > settings.batch_max_chunk_size:
             raise HTTPException(
                 status_code=400,
