@@ -189,6 +189,16 @@ def test_installed_files_do_not_match_wheel_record(tmp_path, monkeypatch):
     assert e.value.category == av.CAT_INSTALLATION_MISMATCH
 
 
+def test_installed_files_are_independent_of_the_uv_cache(tmp_path, monkeypatch):
+    # uv links installed files to its cache when it can. An in-place edit of an installed
+    # file would then change the cache entry and every later install of the same wheel.
+    monkeypatch.setenv("UV_LINK_MODE", "hardlink")
+    s = _setup(tmp_path, monkeypatch)
+    files = [p for p in s["target"].rglob("*") if p.is_file()]
+    assert files
+    assert all(p.stat().st_nlink == 1 for p in files)
+
+
 def test_metadata_invalid_storage_key(tmp_path, monkeypatch):
     s = _setup(tmp_path, monkeypatch)
     fa = {**s["fa"], "storage_key": "wrong/key"}
