@@ -76,9 +76,17 @@ def build_wheel(project_dir: str | Path, out_dir: str | Path) -> Path:
 
 
 def install_wheel(wheel: str | Path, target: str | Path) -> None:
-    """Install the exact wheel into an isolated ``--target`` directory (offline, no deps)."""
+    """Install the exact wheel into an isolated ``--target`` directory (offline, no deps).
+
+    The uv cache is bypassed and files are copied: the installed files come from this
+    wheel's bytes and share nothing with a cache entry, so neither a stale cache entry nor
+    an edit of an installed file can reach another install.
+    """
     result = subprocess.run(
-        [_uv(), "pip", "install", "--target", str(target), "--no-deps", "--offline", str(wheel)],
+        [
+            _uv(), "pip", "install", "--target", str(target), "--no-deps", "--offline",
+            "--no-cache", "--link-mode", "copy", str(wheel),
+        ],
         capture_output=True,
         text=True,
     )
