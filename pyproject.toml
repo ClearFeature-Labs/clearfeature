@@ -53,6 +53,35 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/fintech_feature_platform"]
 
+# The sdist ships only the tracked top-level entries: any other top-level file or directory
+# in the build tree (editor files, local notes, scratch directories) stays out. Files inside
+# the listed directories are still governed by .gitignore.
+# tests/test_packaging.py keeps this list in step with the repository.
+[tool.hatch.build.targets.sdist]
+include = [
+    "/.dockerignore",
+    "/.env.example",
+    "/.github",
+    "/.gitignore",
+    "/CONTRIBUTING.md",
+    "/Dockerfile",
+    "/LICENSE",
+    "/Makefile",
+    "/README.md",
+    "/SECURITY.md",
+    "/THIRD_PARTY_NOTICES.md",
+    "/ci",
+    "/docker-compose.yml",
+    "/docs",
+    "/examples",
+    "/infra",
+    "/pyproject.toml",
+    "/scripts",
+    "/src",
+    "/tests",
+    "/uv.lock",
+]
+
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]
