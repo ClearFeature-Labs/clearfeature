@@ -658,14 +658,15 @@ def _client_with_failing_publisher():
     return TestClient(create_app(backend), raise_server_exceptions=False), status
 
 
-def test_hybrid_publish_failure_returns_503_and_is_not_accepted():
+@pytest.mark.parametrize(
+    "path", ["/v1/feature-requests", "/v1/feature-requests/compute"]
+)
+def test_publish_failure_returns_503_and_is_not_accepted(path):
     client, status = _client_with_failing_publisher()
     log = io.StringIO()
     configure_logging("api", stream=log)  # create_app bound the logger to stdout
     try:
-        resp = client.post(
-            "/v1/feature-requests/compute", json={**_REQUEST, "wait_timeout_ms": 0}
-        )
+        resp = client.post(path, json={**_REQUEST, "wait_timeout_ms": 0})
     finally:
         logging.getLogger("fsp").handlers.clear()
 
@@ -683,16 +684,6 @@ def test_hybrid_publish_failure_returns_503_and_is_not_accepted():
     assert failures[0]["error_type"] == "RuntimeError"
     # The broker text goes to the log only (the response body above has none of it).
     assert failures[0]["error"] == "kafka down at broker-7.internal:9092"
-
-
-def test_async_publish_failure_status_is_unchanged():
-    # Scope guard: only the hybrid endpoint maps the publish failure to 503. The async
-    # endpoint shares the submit helper and keeps its previous status for this failure.
-    client, status = _client_with_failing_publisher()
-    resp = client.post("/v1/feature-requests", json=_REQUEST)
-
-    assert resp.status_code == 500
-    assert status.puts == []
 
 
 def test_publish_failure_log_text_is_bounded():

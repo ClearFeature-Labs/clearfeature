@@ -403,10 +403,6 @@ class _SubmitResult:
     expires_at: datetime  # absolute deadline stamped on the published event
 
 
-class _OnlinePublishError(Exception):
-    """Publishing the online compute event was not acknowledged."""
-
-
 _DEFAULT_HYBRID_WAIT_MS = 1000
 
 _request_logger = get_logger("api")
@@ -538,7 +534,11 @@ def _submit_feature_request(
             _request_logger, logging.ERROR, "feature_request_publish_failed",
             error_type=type(exc).__name__, error=str(exc)[:300],
         )
-        raise _OnlinePublishError from exc
+        # Same status as the batch path, with a fixed detail: the broker error text
+        # is never returned (the event above carries it).
+        raise HTTPException(
+            status_code=503, detail="event broker unavailable: publish was not acknowledged"
+        ) from exc
 
     # Best-effort: initialize request status. A status-store failure must NOT fail the
     # accepted request (status is observability, not the system of record).
@@ -1678,15 +1678,7 @@ def create_app(
         # never bypassing Kafka). skipped_stale is still completed: the request was
         # computed but did not overwrite fresher online values. Offline write may
         # still be pending.
-        try:
-            result = _submit_feature_request(backend, request, settings)
-        except _OnlinePublishError as exc:
-            # Same status as the batch path, with a fixed detail: the broker error
-            # text is never returned (feature_request_publish_failed logs it).
-            raise HTTPException(
-                status_code=503,
-                detail="event broker unavailable: publish was not acknowledged",
-            ) from exc
+        result = _submit_feature_request(backend, request, settings)
         request_id = result.request_id
         status_url = f"/v1/feature-requests/{request_id}"
 
