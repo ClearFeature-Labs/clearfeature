@@ -1,6 +1,9 @@
 """Tests for the POST /v1/feature-requests producer + hybrid compute endpoints."""
 
 import dataclasses
+import io
+import json
+import logging
 from datetime import UTC, datetime
 
 import pytest
@@ -10,6 +13,7 @@ from fintech_feature_platform.api.app import create_app
 from fintech_feature_platform.api.backend import build_memory_backend
 from fintech_feature_platform.fs_core.events.topics import FEATURE_COMPUTE_ONLINE
 from fintech_feature_platform.fs_core.models import EntityKey, FeatureRef, FeatureResult
+from fintech_feature_platform.fs_core.observability.logs import configure_logging
 from fintech_feature_platform.fs_core.stores.request_result import RequestResult
 from fintech_feature_platform.fs_core.stores.request_status import RequestStatus
 
@@ -634,3 +638,70 @@ def test_hybrid_publishes_same_event_shape_as_async():
     assert a.event.requested_features == h.event.requested_features
     assert len(a.event.reports) == len(h.event.reports) == 1
     assert a.event.reports[0].source_name == h.event.reports[0].source_name
+
+
+# --- broker publish failure on the accept path -------------------
+
+class _FailingPublisher:
+    """Event publisher whose publish() always raises (broker unavailable)."""
+
+    def publish(self, topic, key, event):
+        raise RuntimeError("kafka down at broker-7.internal:9092")
+
+
+def _client_with_failing_publisher():
+    status = _StubStatus()
+    backend = dataclasses.replace(
+        build_memory_backend(), events=_FailingPublisher(), status=status
+    )
+    # raise_server_exceptions=False: observe the HTTP status a real client would get.
+    return TestClient(create_app(backend), raise_server_exceptions=False), status
+
+
+@pytest.mark.parametrize(
+    "path", ["/v1/feature-requests", "/v1/feature-requests/compute"]
+)
+def test_publish_failure_returns_503_and_is_not_accepted(path):
+    client, status = _client_with_failing_publisher()
+    log = io.StringIO()
+    configure_logging("api", stream=log)  # create_app bound the logger to stdout
+    try:
+        resp = client.post(path, json={**_REQUEST, "wait_timeout_ms": 0})
+    finally:
+        logging.getLogger("fsp").handlers.clear()
+
+    assert resp.status_code == 503
+    body = resp.json()
+    # Bounded detail: a fixed message, never the broker exception text.
+    assert body == {"detail": "event broker unavailable: publish was not acknowledged"}
+    # Not reported accepted anywhere: no accepted status record was written.
+    assert status.puts == []
+    # The cause stays diagnosable for operators.
+    events = [json.loads(line) for line in log.getvalue().splitlines()]
+    failures = [e for e in events if e["event"] == "feature_request_publish_failed"]
+    assert len(failures) == 1
+    assert failures[0]["level"] == "error"
+    assert failures[0]["error_type"] == "RuntimeError"
+    # The broker text goes to the log only (the response body above has none of it).
+    assert failures[0]["error"] == "kafka down at broker-7.internal:9092"
+
+
+def test_publish_failure_log_text_is_bounded():
+    class _VerbosePublisher:
+        def publish(self, topic, key, event):
+            raise RuntimeError("x" * 5000)
+
+    backend = dataclasses.replace(build_memory_backend(), events=_VerbosePublisher())
+    client = TestClient(create_app(backend), raise_server_exceptions=False)
+    log = io.StringIO()
+    configure_logging("api", stream=log)
+    try:
+        client.post(
+            "/v1/feature-requests/compute", json={**_REQUEST, "wait_timeout_ms": 0}
+        )
+    finally:
+        logging.getLogger("fsp").handlers.clear()
+
+    events = [json.loads(line) for line in log.getvalue().splitlines()]
+    failures = [e for e in events if e["event"] == "feature_request_publish_failed"]
+    assert [len(e["error"]) for e in failures] == [300]

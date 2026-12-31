@@ -28,6 +28,13 @@ where it conflicts, the following rules and the executable inventory win
   keeps it short). Recommended client pattern: bounded retries with backoff, e.g.
   3 attempts at 0 s / 1 s / 5 s, treating `deadline_expired` (and only it) as
   retryable-by-design. Do NOT blindly retry generic HTTP 500s.
+  `POST /v1/feature-requests` and `POST /v1/feature-requests/compute` answer `503`
+  when the publish to the event broker was not acknowledged: the request is **not
+  reported as accepted** and no
+  `request_id` is returned, so submit it again with the same bounded backoff. After
+  a publish timeout the event may still be delivered later; the retry stays safe for
+  the reasons above. The raw reports of the rejected attempt were already stored and
+  are not removed.
 - **Authentication**: every endpoint except the public probes `GET /health` and
   `GET /ready` requires
   `Authorization: Bearer <api-key>`. Roles: `service` (feature reads/consistency,
@@ -211,6 +218,9 @@ The API may return accepted only after:
 
 Postgres metadata acknowledgement is not required before returning `accepted`.
 
+When the Kafka publish is not acknowledged the endpoint returns `503`; see the broker
+publish failure note in section 1.2.
+
 Kafka event must include report descriptors:
 
 ```json
@@ -343,6 +353,12 @@ Pending response example:
   "status_url": "/v1/feature-requests/freq_01HYX2C4P2ZK9G7R8B2N"
 }
 ```
+
+Broker publish failure (same for `POST /v1/feature-requests`): when the publish is not
+acknowledged the endpoint returns `503` with the fixed body `{"detail": "event broker unavailable: publish was not acknowledged"}`.
+The request is not reported as accepted and the API writes no `accepted` status for it.
+The broker error itself is not returned; the API logs the event
+`feature_request_publish_failed` with `error_type` and a truncated `error` text.
 
 Important:
 

@@ -527,7 +527,18 @@ def _submit_feature_request(
         expires_at=expires_at,
     )
     # Publish failure raises -> request is not reported as accepted.
-    backend.events.publish(FEATURE_COMPUTE_ONLINE, entity.encoded(), event)
+    try:
+        backend.events.publish(FEATURE_COMPUTE_ONLINE, entity.encoded(), event)
+    except Exception as exc:  # noqa: BLE001 - any broker failure means "not accepted"
+        log_event(
+            _request_logger, logging.ERROR, "feature_request_publish_failed",
+            error_type=type(exc).__name__, error=str(exc)[:300],
+        )
+        # Same status as the batch path, with a fixed detail: the broker error text
+        # is never returned (the event above carries it).
+        raise HTTPException(
+            status_code=503, detail="event broker unavailable: publish was not acknowledged"
+        ) from exc
 
     # Best-effort: initialize request status. A status-store failure must NOT fail the
     # accepted request (status is observability, not the system of record).
