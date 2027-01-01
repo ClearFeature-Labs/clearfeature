@@ -118,6 +118,9 @@ def test_local_backend_read_round_trip(monkeypatch):
 
 
 def test_local_backend_training_dataset_build(monkeypatch):
+    # Seeds Postgres offline history directly (the compute-direct route was removed) and
+    # builds a PIT dataset over HTTP. The row becomes known at 11:00 (calc_ts), so an
+    # observation at 12:00 sees it and an observation at 10:30 does not.
     pytest.importorskip("minio")
     pytest.importorskip("psycopg")
     pytest.importorskip("redis")
@@ -125,31 +128,33 @@ def test_local_backend_training_dataset_build(monkeypatch):
     from fastapi.testclient import TestClient
 
     from fintech_feature_platform.api.app import create_app
+    from fintech_feature_platform.api.local_backend import build_local_backend
+    from fintech_feature_platform.api.settings import load_settings
+    from fintech_feature_platform.fs_core.models import (
+        EntityKey,
+        FeatureRef,
+        FeatureResult,
+    )
 
     _apply_schema()
     monkeypatch.setenv("FSP_BACKEND", "local")
-    client = TestClient(create_app())
+    backend = build_local_backend(load_settings())
+    client = TestClient(create_app(backend))
 
     user_id = uuid.uuid4().hex
     entity = {"user_id": user_id, "application_id": "A1"}
-
-    direct = client.post(
-        "/v1/features/compute-direct",
-        json={
-            "view": "user_credit_risk",
-            "view_version": 1,
-            "entity": entity,
-            "requested_features": ["declared_income"],
-            "inline_sources": {
-                "credit_report": {
-                    "report_type": "credit_report",
-                    "report_ts": "2026-06-22T10:00:00Z",
-                    "payload": {"declared_income": 6_300_000, "monthly_obligations": 900_000},
-                }
-            },
-        },
+    entity_key = EntityKey.from_mapping(entity, key_order=["user_id", "application_id"])
+    backend.offline.append(
+        "user_credit_risk",
+        1,
+        FeatureResult(
+            ref=FeatureRef("declared_income", 1),
+            entity_key=entity_key,
+            value=6_300_000,
+            data_ts=datetime(2026, 6, 22, 10, tzinfo=UTC),
+            calc_ts=datetime(2026, 6, 22, 11, tzinfo=UTC),
+        ),
     )
-    assert direct.status_code == 200
 
     build = client.post(
         "/v1/training-datasets/build",
@@ -158,15 +163,17 @@ def test_local_backend_training_dataset_build(monkeypatch):
             "view_version": 1,
             "features": ["declared_income"],
             "observations": [
-                {"entity": entity, "observation_ts": "2026-06-22T12:00:00Z"}
+                {"entity": entity, "observation_ts": "2026-06-22T12:00:00Z"},
+                {"entity": entity, "observation_ts": "2026-06-22T10:30:00Z"},
             ],
             "missing_policy": "keep_null",
         },
     )
     assert build.status_code == 200
-    row = build.json()["rows"][0]
-    assert row["features"]["declared_income"] == 6_300_000  # PIT: report <= observation
-    assert row["feature_metadata"]["declared_income"]["status"] == "ok"
+    known, not_yet_known = build.json()["rows"]
+    assert known["features"]["declared_income"] == 6_300_000  # data_ts and calc_ts <= observation
+    assert known["feature_metadata"]["declared_income"]["status"] == "ok"
+    assert not_yet_known["features"]["declared_income"] is None  # calc_ts > observation
 
 
 def test_local_backend_offline_only_backfill(monkeypatch):
@@ -225,7 +232,9 @@ def test_local_backend_offline_only_backfill(monkeypatch):
         "user_credit_risk", 1, entity_key, "declared_income", 1
     ) is None
 
-    # PIT feature dataset can be built after backfill (offline-backed)
+    # PIT feature dataset can be built after backfill (offline-backed). The backfill
+    # stamps calc_ts with its own run time, so only an observation taken after the run
+    # sees the value; one taken before the run (but after the report) does not.
     client = TestClient(create_app())
     build = client.post(
         "/v1/training-datasets/build",
@@ -234,13 +243,16 @@ def test_local_backend_offline_only_backfill(monkeypatch):
             "view_version": 1,
             "features": ["declared_income"],
             "observations": [
-                {"entity": entity, "observation_ts": "2026-06-22T12:00:00Z"}
+                {"entity": entity, "observation_ts": datetime.now(tz=UTC).isoformat()},
+                {"entity": entity, "observation_ts": "2026-06-22T12:00:00Z"},
             ],
             "missing_policy": "keep_null",
         },
     )
     assert build.status_code == 200
-    assert build.json()["rows"][0]["features"]["declared_income"] == 7_400_000
+    after_run, before_run = build.json()["rows"]
+    assert after_run["features"]["declared_income"] == 7_400_000
+    assert before_run["features"]["declared_income"] is None  # calc_ts > observation
 
 
 def test_local_backend_table_import_export(monkeypatch, tmp_path):
@@ -275,6 +287,9 @@ def test_local_backend_table_import_export(monkeypatch, tmp_path):
             "view_version": 1,
             "entity_columns": ["user_id", "application_id"],
             "data_ts_column": "as_of_ts",
+            # Historical import: declare when the value became known, so the PIT
+            # dataset below (observation at 12:00) may use it.
+            "default_calc_ts": "2026-06-22T11:00:00Z",
             "features": {"declared_income": {"column": "declared_income", "dtype": "int"}},
         }
     )
@@ -311,10 +326,16 @@ def test_local_backend_table_import_export(monkeypatch, tmp_path):
         view_version=1,
         feature_names=["declared_income"],
         observations=[
-            TrainingObservation(entity=entity, observation_ts=datetime(2026, 6, 22, 12, tzinfo=UTC))
+            TrainingObservation(
+                entity=entity, observation_ts=datetime(2026, 6, 22, 12, tzinfo=UTC)
+            ),
+            TrainingObservation(
+                entity=entity, observation_ts=datetime(2026, 6, 22, 10, 30, tzinfo=UTC)
+            ),
         ],
     )
     assert dataset.rows[0].features["declared_income"] == 5_500_000
+    assert dataset.rows[1].features["declared_income"] is None  # calc_ts > observation
     jsonl_path = tmp_path / "ds.jsonl"
     csv_path = tmp_path / "ds.csv"
     write_dataset(dataset, str(jsonl_path), "jsonl")

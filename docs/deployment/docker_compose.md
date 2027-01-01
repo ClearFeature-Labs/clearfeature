@@ -134,8 +134,9 @@ bash scripts/run_local_backend_smoke.sh   # THE end-to-end smoke: health + schem
                                           # Kafka-first request + Valkey/Postgres/lineage
                                           # (docs/deployment/local_backend_smoke.md)
 bash scripts/run_compose_smoke.sh         # quick: up --wait + /health + metrics, leaves running
-# One store/broker at a time (host-side pytest against compose infra):
+# Gated integration tests (host-side pytest against compose infra); one store:
 FSP_POSTGRES_INTEGRATION=1 uv run python -m pytest tests/fs_core/stores/test_postgres_offline_store.py
+# All of them in one command: infra/README.md, "Gated integration tests".
 # Existing volume missing schema? migrations are idempotent:
 bash scripts/apply_postgres_migrations.sh
 ```
