@@ -33,6 +33,18 @@ bash scripts/run_credit_batch_demo.sh --clients 2000         # quick run
 
 The script generates data into `.demo-data/` (gitignored), rebuilds + restarts the
 compose stack with the credit registry, and drives the flow host-side + through the API.
+
+**Prerequisite: fresh volumes.** The batch script does not reset the stack, and its
+check "Mode-2 refresh wrote latest values" requires the first guarded refresh to write
+at least one value; an identical earlier run has already written them (an identical
+replay is `noop`). Start from empty volumes:
+
+```bash
+docker compose down -v        # DESTROYS local data volumes — deliberate action only
+```
+
+(`scripts/run_credit_online_demo.sh` does this itself unless `--skip-batch` is given.)
+
 Details, contracts, and layout: `examples/credit_decision_demo/README.md` and
 `examples/credit_decision_demo/schemas/report_schemas.md`.
 

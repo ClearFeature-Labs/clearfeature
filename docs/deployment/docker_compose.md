@@ -163,6 +163,17 @@ cache of offline history — rebuild is the honest DR plan); MinIO distributed m
 external S3; backup/restore drills; TLS everywhere + a secrets manager; monitoring/alerting
 (metrics endpoint exists, the stack is the client's); failover tests.
 
+Sizing tiers, as this document uses the term. They are design categories: no throughput
+or duration figure is attached to them here, and none has been measured.
+
+- **Tier S** — this Compose stack: one node, every stateful service a single instance.
+- **Tier M** — the multi-node HA deployment outlined above: an orchestrator, 3+ brokers,
+  HA (or rebuildable) Valkey, HA Postgres with partitioned tables. The target of this
+  migration section; no Kubernetes manifests are shipped.
+- **Tier L** — beyond tier M: replacing a runtime or storage component behind the
+  existing interfaces (a Spark/Ray batch runtime, a streaming engine, a
+  ClickHouse/Iceberg offline backend). Not part of beta.
+
 Sizing/scale-out beyond tier M is trigger-gated: see the T1/T2/T3 scale triggers in
 `docs/beta_acceptance/known_limitations.md` (a watch list; no automated check measures
 them) — do not adopt Spark/ClickHouse et al. without a measured trigger.
