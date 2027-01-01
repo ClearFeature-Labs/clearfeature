@@ -10,9 +10,26 @@ Nothing here contradicts a beta promise; each item states its impact and path fo
   test_postgres_offline_store.py`); same for Kafka/Valkey/MinIO integration gates and
   `scripts/run_local_backend_smoke.sh`. The default suite and the acceptance runner are
   deliberately Docker-free.
-- **20–30M-scale run is arithmetic/checklist only**: no local execution of a real 20M-item
-  job; the acceptance runner (`scripts/run_beta_acceptance.py`, section D) carries the
-  tier-M arithmetic and the T1 trigger checklist instead.
+- **20–30M-scale run is not executed**: there is no local execution of a real 20M-item
+  job, and no check measures scale. The acceptance runner
+  (`scripts/run_beta_acceptance.py`) only prints the scale triggers below as a watch
+  list; they are not counted in its pass total.
+
+## Scale triggers (watch list, not verified)
+
+Signals that a deployment is outgrowing the beta sizing. Each trigger fires when either
+of its two conditions holds. They are for operators to watch; no test or runner check
+measures them, and the figures are design-time planning thresholds, not measured limits.
+The SLO and SLA named below are the deployment's own targets; the platform defines none.
+
+- T1: a single batch job above 20M items, or batch wall-clock time above 8 h with workers at maximum scale
+- T2: sustained online load above 2k RPS, or a p95 latency SLO breach with growing consumer lag at maximum scale-out
+- T3: offline history above 5-10 TB, or PIT dataset builds exceeding the agreed SLA
+
+What each trigger gates: T1 — a Spark/Ray batch runtime; T2 — replacing the custom
+online runtime with a streaming engine; T3 — a ClickHouse/Iceberg offline backend. None
+of these is part of beta (`non_goals.md` lists the Spark/Ray and ClickHouse/Iceberg
+rows), and none is to be adopted without its trigger.
 
 ## Deferred hardening
 

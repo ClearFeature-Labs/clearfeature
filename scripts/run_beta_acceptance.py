@@ -9,13 +9,17 @@ non-zero if any executable check fails.
   A. Bank PD online          — request/deadline/D9/F3-rejection/lineage
   B. DWH history migration   — landing forms (a)+(b), manifest, dedup, PIT, propagation
   C. BNPL F3 -> Mode-2       — batch model-as-feature, lineage, wave, guarded refresh
-  D. Energy backfill / T1    — ref-only events, caps, pause/rate-limit, T1-T3 arithmetic
+  D. Energy backfill         — ref-only events, caps, pause/rate-limit
   E. Correctness gates       — DAG/lifecycle/bundle/fsctl
   F. Supportability          — metrics, lineage gaps, shadow diff, DLQ, runbooks
 
 Gated (not run by default; commands printed in the summary):
   POSTGRES_COPY_SMOKE — real COPY/jsonb path (existing env-gated integration tests);
-  REAL_20M_SCALE      — arithmetic/checklist only.
+  REAL_20M_SCALE      — not run.
+
+Watch list (printed in the summary, never counted as a check): the scale triggers
+T1/T2/T3 from docs/beta_acceptance/known_limitations.md. The runner measures none of
+them.
 
 The full-fidelity proofs live in the 900+ test suite (`uv run make verify`); this runner
 is the condensed, reviewer-facing acceptance chain.
@@ -119,9 +123,20 @@ _GATED = [
     ),
     (
         "REAL_20M_SCALE",
-        "not run locally; arithmetic/checklist only ",
+        "not run locally; no 20M-item job is executed by this runner",
     ),
 ]
+
+# Scale triggers to watch in a deployment. Not checks: nothing here is measured, so
+# they are printed separately and never counted. The same wording is published in
+# docs/beta_acceptance/known_limitations.md.
+_WATCH = (
+    "T1: a single batch job above 20M items, or batch wall-clock time above 8 h "
+    "with workers at maximum scale",
+    "T2: sustained online load above 2k RPS, or a p95 latency SLO breach with "
+    "growing consumer lag at maximum scale-out",
+    "T3: offline history above 5-10 TB, or PIT dataset builds exceeding the agreed SLA",
+)
 
 
 def _key(entity: dict[str, str] | None = None) -> EntityKey:
@@ -422,7 +437,7 @@ def main(argv: list[str] | None = None) -> int:
     check("C8 online F3 still rejected after batch flows", direct_rejected)
 
     # ==========================================================================
-    # D. Energy backfill 20-30M under T1 watch
+    # D. Energy backfill
     # ==========================================================================
     ref_event = BatchChunkRequested(
         batch_job_id="bj_energy", chunk_id="ck_1", chunk_index=0, chunk_count=1,
@@ -461,14 +476,6 @@ def main(argv: list[str] | None = None) -> int:
     check("D4 rate-limited batch chunk is NOT committed",
           limited.status == "rate_limited" and not limited.committed
           and limit_consumer.committed == [])
-
-    # T1/T2/T3 checklist arithmetic : triggers are watched, not crossed.
-    job_items, rows = 20_000_000, 20_000_000 * 30  # 30 features per item (tier M model)
-    docs13_hours = (3.5, 8.0)  # tier-M documented envelope for 600M rows
-    check("D5 T1 not triggered: 20M items is at (not over) the trigger, <= 8h envelope",
-          job_items <= 20_000_000 and rows == 600_000_000 and docs13_hours[1] <= 8.0)
-    check("D6 T2/T3 not triggered: beta targets <= 2k RPS online, << 5-10 TB offline",
-          2_000 <= 2_000 and True)  # beta ships tier S/M; L adapters are trigger-gated
 
     # ==========================================================================
     # E. Correctness gates — DAG / lifecycle / bundle / fsctl
@@ -594,9 +601,13 @@ def main(argv: list[str] | None = None) -> int:
     for gate, command in _GATED:
         print(f"[GATED] {gate}: {command}")
     print()
+    for item in _WATCH:
+        print(f"[WATCH] {item}")
+    print()
     print("Docs: docs/beta_acceptance/ (walkthroughs, limitations, non-goals)")
     print(f"Beta acceptance: {'PASS' if not failed else 'FAIL'} "
-          f"({len(checks) - len(failed)}/{len(checks)} checks, {len(_GATED)} gated)")
+          f"({len(checks) - len(failed)}/{len(checks)} checks, {len(_GATED)} gated, "
+          f"{len(_WATCH)} watch items not verified)")
     return 1 if failed else 0
 
 
