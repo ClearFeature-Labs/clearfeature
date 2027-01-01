@@ -681,6 +681,23 @@ Keep these four rules in mind:
 3. Community UDFs are trusted Python and are not sandboxed;
 4. one compatible Feature Project/package environment is loaded per worker image.
 
+### Limits of this quickstart
+
+- **What is checked automatically.** `tests/test_quickstart_doc.py` takes the feature
+  code, registry and golden cases from this document and runs them through
+  `fsctl validate` and `fsctl test` in a freshly scaffolded project. It also checks the
+  sample rows of steps 4 and 7: the row shape and timestamps, one entity key across the
+  three files, and the expected result of step 4 recomputed from the rows. It does not
+  run the commands as written here (including `uv pip install -e .`), and no command of
+  steps 5–8 (publishing, image build, the running stack) is run by the automated test
+  suite.
+- **Sample size.** The walkthrough ingests one row per source and one observation. It
+  shows the workflow; it says nothing about throughput or sizing.
+- **Training dataset export.** `fsctl build-training-dataset` sends all observations in
+  one HTTP request and writes the whole response to one JSON file. There is no
+  pagination, streaming or columnar output in this path, so it suits examples and small
+  datasets; split a large observation set into several runs.
+
 ---
 
 # Done
