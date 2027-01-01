@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# One uv version for every job. "latest" would let a uv release break CI with no change
+# in this repository; raise this deliberately.
+env:
+  UV_VERSION: "0.14.0"
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -26,6 +31,7 @@ jobs:
       - name: Install uv with Python 3.12
         uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
         with:
+          version: ${{ env.UV_VERSION }}
           python-version: "3.12"
 
       - name: Sync supported extras
@@ -50,3 +56,57 @@ jobs:
         run: docker compose config -q
         env:
           FSP_API_KEYS: ""
+
+  # The tests gated by FSP_*_INTEGRATION need real Postgres, MinIO and Valkey. This job
+  # runs the command documented in infra/README.md ("Gated integration tests") against
+  # the services of the repository's own docker-compose.yml.
+  integration:
+    name: integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install uv with Python 3.12
+        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+
+      - name: Sync the extras the gated tests need
+        run: >
+          uv sync --locked
+          --extra dev
+          --extra storage
+          --extra postgres
+          --extra online
+
+      - name: Start Postgres, MinIO and Valkey
+        run: docker compose up -d --wait postgres minio valkey
+
+      - name: Tests with the integration gates open
+        shell: bash
+        env:
+          FSP_LOCAL_BACKEND_INTEGRATION: "1"
+          FSP_POSTGRES_INTEGRATION: "1"
+          FSP_MINIO_INTEGRATION: "1"
+          FSP_VALKEY_INTEGRATION: "1"
+        run: uv run python -m pytest tests -rs | tee pytest.log
+
+      # A gated test that is skipped proves nothing. Only the Kafka test (own gate, needs
+      # the kafka extra and Redpanda) and the Parquet test (needs pyarrow) may be skipped.
+      - name: Fail on an unexpected skip
+        shell: bash
+        run: |
+          unexpected="$(grep '^SKIPPED' pytest.log | grep -vE 'FSP_KAFKA_INTEGRATION|pyarrow' || true)"
+          if [ -n "$unexpected" ]; then
+            echo "Unexpected skipped tests:"
+            echo "$unexpected"
+            exit 1
+          fi
+
+      - name: Service logs
+        if: failure()
+        run: docker compose logs --no-color postgres minio valkey
