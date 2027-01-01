@@ -49,6 +49,7 @@ from fintech_feature_platform.api.dwh_ingestion import (
     run_dwh_feature_import,
     run_dwh_json_extraction,
 )
+from fintech_feature_platform.api.online_worker import handle_feature_compute_requested
 from fintech_feature_platform.api.online_worker_runner import (
     process_next as online_process_next,
 )
@@ -185,12 +186,13 @@ def _risk_backend() -> SimpleNamespace:
     })
     offline = InMemoryOfflineStore()
     online = InMemoryOnlineStore()
+    payloads = InMemoryPayloadStore()
     store = FeatureStore(
-        registry, udfs, ReportResolver(InMemoryPayloadStore(), InMemoryMetaRepository()),
+        registry, udfs, ReportResolver(payloads, InMemoryMetaRepository()),
         offline, online,
     )
     return SimpleNamespace(
-        registry=registry, store=store, offline=offline, online=online,
+        registry=registry, store=store, offline=offline, online=online, payloads=payloads,
         events=InMemoryEventPublisher(), source_datasets=InMemorySourceDatasetStore(),
         metrics=InMemoryMetricsRecorder(),
     )
@@ -434,7 +436,41 @@ def main(argv: list[str] | None = None) -> int:
     check("C7 refresh budget is token-limited; disabled limiter grants nothing",
           bucket.try_acquire(5) == 2 and bucket.try_acquire(1) == 0
           and DisabledRateLimiter().try_acquire(10) == 0)
-    check("C8 online F3 still rejected after batch flows", direct_rejected)
+    # After the batch flows: the online worker computes a UDF feature of this view for a
+    # new entity (control: the request is well formed and this backend computes online),
+    # and the same request for the F3 feature is rejected with nothing written or emitted.
+    c8_key = EntityKey.from_mapping({"id": "c8"})
+    risk.payloads.put("mem://rep_beta_c8", {"income": 4100.0, "debt": 300.0})
+
+    def _c8_request(request_id: str, feature: str) -> FeatureComputeRequested:
+        return FeatureComputeRequested(
+            request_id=request_id, job_id=f"job_{request_id}", priority="online",
+            deadline_ms=1000, entity=EntityRef("e", {"id": "c8"}), view="v",
+            view_version=1, write_policy="online_first",
+            idempotency_key=f"idem_{request_id}", correlation_id=f"corr_{request_id}",
+            occurred_at=_NOW, requested_features=[feature],
+            reports=[ReportDescriptor(
+                report_ref="rep_beta_c8", source_name="src", report_type="r",
+                schema_version="v1", report_ts=_NOW, object_key="mem://rep_beta_c8",
+                content_hash="sha256:beta_c8", size_bytes=10, compression="none",
+                format="json",
+            )],
+        )
+
+    udf_online = handle_feature_compute_requested(risk, _c8_request("beta_c8_udf", "income"))
+    income_online = risk.online.get("v", 1, c8_key, "income", 1)
+    f3_online = handle_feature_compute_requested(risk, _c8_request("beta_c8_f3", "pd_score"))
+    f3_offline_events = [
+        r for r in risk.events.published
+        if r.topic == FEATURE_WRITE_OFFLINE and r.event.request_id == "beta_c8_f3"
+    ]
+    check("C8 after batch flows the online worker computes a UDF feature but rejects F3 "
+          "(no online value, no offline-write event)",
+          udf_online.status == "ok"
+          and income_online is not None and income_online.value == 4100.0
+          and f3_online.status == "compute_failed"
+          and risk.online.get("v", 1, c8_key, "pd_score", 1) is None
+          and f3_offline_events == [])
 
     # ==========================================================================
     # D. Energy backfill

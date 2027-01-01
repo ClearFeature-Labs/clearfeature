@@ -7,7 +7,7 @@ is absent.
 
 | Non-goal | Verified by |
 |---|---|
-| **Online F3** (model inference in the online path) | planner rejects direct + transitive F3 (runner A8–A9, C8); `online_worker.py` contains no `ModelRunner` reference (no automated test — verification absent) |
+| **Online F3** (model inference in the online path) | planner rejects direct + transitive F3 (runner A8–A9); after the batch flows the online worker rejects a request for an F3 feature, writing no online value and emitting no offline-write event, while it computes a UDF feature of the same view (runner C8); `online_worker.py` contains no `ModelRunner` reference (no automated test — verification absent) |
 | **Spark / Ray runtime** | no `pyspark`/`ray` import anywhere in `src` (no automated test — verification absent); the T1 scale trigger gates future adoption (defined in `known_limitations.md`; a watch-list item, not an automated check) |
 | **ClickHouse / Iceberg backend** | no `clickhouse` import in `src` (no automated test — verification absent); the T3 scale trigger gates adoption (defined in `known_limitations.md`; a watch-list item, not an automated check) |
 | **AutoML / model training platform** | `fs_core/training.py` builds PIT *datasets*; no training/fit code exists; models arrive pinned by URI+digest |
