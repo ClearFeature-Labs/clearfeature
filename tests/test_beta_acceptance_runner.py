@@ -36,9 +36,13 @@ def test_scale_triggers_are_a_watch_list_not_counted_checks(capsys):
 
 def test_watch_list_matches_the_published_trigger_definitions(capsys):
     _, lines = _run_runner(capsys)
-    published = " ".join(_LIMITATIONS.read_text(encoding="utf-8").split())
+    # Each definition is one "- T<n>: ..." bullet line in the document.
+    published = [
+        line.removeprefix("- ")
+        for line in _LIMITATIONS.read_text(encoding="utf-8").splitlines()
+        if re.match(r"- T[123]: ", line)
+    ]
 
     watch = [line.removeprefix("[WATCH] ") for line in lines if line.startswith("[WATCH] ")]
     assert len(watch) == 3
-    for item in watch:
-        assert item in published
+    assert watch == published

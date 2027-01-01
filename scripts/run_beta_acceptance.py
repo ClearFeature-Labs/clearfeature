@@ -131,9 +131,11 @@ _GATED = [
 # they are printed separately and never counted. The same wording is published in
 # docs/beta_acceptance/known_limitations.md.
 _WATCH = (
-    "T1: a batch job above 20M items, or beyond the 8 h envelope",
-    "T2: online load above 2k RPS",
-    "T3: offline history above 5-10 TB",
+    "T1: a single batch job above 20M items, or batch wall-clock time above 8 h "
+    "with workers at maximum scale",
+    "T2: sustained online load above 2k RPS, or a p95 latency SLO breach with "
+    "growing consumer lag at maximum scale-out",
+    "T3: offline history above 5-10 TB, or PIT dataset builds exceeding the agreed SLA",
 )
 
 

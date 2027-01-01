@@ -17,13 +17,19 @@ Nothing here contradicts a beta promise; each item states its impact and path fo
 
 ## Scale triggers (watch list, not verified)
 
-Signals that a deployment is outgrowing the beta sizing. They are for operators to
-watch; no test or runner check measures them, and the figures are planning thresholds,
-not measured limits.
+Signals that a deployment is outgrowing the beta sizing. Each trigger fires when either
+of its two conditions holds. They are for operators to watch; no test or runner check
+measures them, and the figures are design-time planning thresholds, not measured limits.
+The SLO and SLA named below are the deployment's own targets; the platform defines none.
 
-- T1: a batch job above 20M items, or beyond the 8 h envelope
-- T2: online load above 2k RPS
-- T3: offline history above 5-10 TB
+- T1: a single batch job above 20M items, or batch wall-clock time above 8 h with workers at maximum scale
+- T2: sustained online load above 2k RPS, or a p95 latency SLO breach with growing consumer lag at maximum scale-out
+- T3: offline history above 5-10 TB, or PIT dataset builds exceeding the agreed SLA
+
+What each trigger gates: T1 — a Spark/Ray batch runtime; T2 — replacing the custom
+online runtime with a streaming engine; T3 — a ClickHouse/Iceberg offline backend. None
+of these is part of beta (`non_goals.md` lists the Spark/Ray and ClickHouse/Iceberg
+rows), and none is to be adopted without its trigger.
 
 ## Deferred hardening
 
