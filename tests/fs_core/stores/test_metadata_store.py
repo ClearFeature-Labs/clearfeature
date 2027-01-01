@@ -1,6 +1,7 @@
 """Tests for the request metadata store (models + in-memory + Postgres mappers)."""
 
 import json
+import subprocess
 import sys
 from datetime import UTC, datetime
 
@@ -110,7 +111,17 @@ def test_in_memory_upsert_merges_offline_status_without_losing_features():
 # --- Postgres mappers + fake connection -------------------------------------
 
 def test_module_imports_without_psycopg():
-    assert "psycopg" not in sys.modules
+    # Checked in a fresh interpreter: another test in this process (for example a
+    # live integration test) may already have imported `psycopg`.
+    code = (
+        "import sys, fintech_feature_platform.fs_core.stores.metadata; "
+        "sys.exit(int('psycopg' in sys.modules))"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], check=False, capture_output=True, text=True
+    )
+    # rc 1 with empty stderr: the SDK was imported; a traceback: the import itself failed.
+    assert done.returncode == 0, done.stderr
 
 
 def test_request_to_params_and_row_round_trip():

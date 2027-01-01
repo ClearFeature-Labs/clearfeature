@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 from datetime import UTC, datetime
 
@@ -62,7 +63,17 @@ class _FakeConnection:
 
 
 def test_module_imports_without_psycopg():
-    assert "psycopg" not in sys.modules
+    # Checked in a fresh interpreter: another test in this process (for example a
+    # live integration test) may already have imported `psycopg`.
+    code = (
+        "import sys, fintech_feature_platform.fs_core.raw.postgres_meta_repository; "
+        "sys.exit(int('psycopg' in sys.modules))"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], check=False, capture_output=True, text=True
+    )
+    # rc 1 with empty stderr: the SDK was imported; a traceback: the import itself failed.
+    assert done.returncode == 0, done.stderr
 
 
 def test_meta_to_params_maps_all_fields():

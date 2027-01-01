@@ -190,21 +190,38 @@ FSP_BACKEND=local uv run uvicorn fintech_feature_platform.api.app:app --reload
 
 ## Local backend smoke
 
-A one-command, opt-in live smoke runs the full real-backend round trip (ingest →
-compute → latest → history) and tears the infra down again. It is **not** part of
-`make verify` (default tests stay Docker-free) and requires Docker + the extras:
+`bash scripts/run_local_backend_smoke.sh` is the end-to-end smoke of the Compose stack
+(containers, schema, one Kafka-first request, Valkey/Postgres results). It is described in
+`docs/deployment/local_backend_smoke.md`. It does **not** run the pytest suites below.
+
+## Gated integration tests
+
+Some tests talk to real Postgres, MinIO and Valkey. They are skipped unless their
+`FSP_*_INTEGRATION` variable is `1`. `make verify` and CI start no services and set none
+of these variables, so they never run these tests. Run all of them with one pytest
+command after changing a store, the local backend wiring or the schema:
 
 ```bash
-bash scripts/run_local_backend_smoke.sh
+uv sync --extra dev --extra storage --extra postgres --extra online
+docker compose up -d --wait postgres minio valkey
+FSP_LOCAL_BACKEND_INTEGRATION=1 FSP_POSTGRES_INTEGRATION=1 \
+  FSP_MINIO_INTEGRATION=1 FSP_VALKEY_INTEGRATION=1 \
+  uv run python -m pytest tests -rs
+docker compose down
 ```
 
-It runs `uv sync --extra dev --extra storage --extra postgres --extra online`, brings
-up `postgres minio valkey`, runs `tests/api/test_local_backend_wiring.py` with
-`FSP_BACKEND=local FSP_LOCAL_BACKEND_INTEGRATION=1` (the test self-applies the schema),
-and `docker compose down`s on exit. Reminder: schema SQL
-(`infra/postgres/001_raw_reports_meta.sql`, `002_features_offline.sql`) is **not**
-auto-applied by app startup; the smoke/integration test applies it itself, and the
-MinIO bucket is auto-created in local mode.
+The run passes when nothing fails and the `-rs` skip report lists only two tests: the
+Kafka test (its own gate `FSP_KAFKA_INTEGRATION`, which also needs the `kafka` extra and
+Redpanda) and the Parquet export test (needs `pyarrow`). A skip that names one of the
+four variables above means that variable was not set.
+
+The stores need the current schema. Compose applies `infra/postgres/*.sql` only when it
+initialises an empty Postgres volume; on an existing volume run
+`bash scripts/apply_postgres_migrations.sh` after `docker compose up` and before pytest.
+
+The tests use the default local credentials from `docker-compose.yml` and write test rows
+and objects into that stack's Postgres, MinIO and Valkey. Point them only at a disposable
+local stack.
 
 ## Troubleshooting: Valkey host port 6379 in use
 

@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 
 import pytest
@@ -54,8 +55,17 @@ def _store(buckets=("raw-reports",), **kwargs) -> MinIOPayloadStore:
 
 
 def test_module_imports_without_minio_package():
-    # Importing the store (above) must not pull in the optional `minio` SDK.
-    assert "minio" not in sys.modules
+    # Checked in a fresh interpreter: another test in this process (for example a
+    # live integration test) may already have imported `minio`.
+    code = (
+        "import sys, fintech_feature_platform.fs_core.raw.minio_payload_store; "
+        "sys.exit(int('minio' in sys.modules))"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], check=False, capture_output=True, text=True
+    )
+    # rc 1 with empty stderr: the SDK was imported; a traceback: the import itself failed.
+    assert done.returncode == 0, done.stderr
 
 
 def test_json_round_trip():

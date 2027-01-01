@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import sys
 import uuid
 from datetime import UTC, datetime
@@ -112,7 +113,17 @@ def _stored_record(client, field: str = "declared_income:v1") -> dict:
 
 
 def test_module_imports_without_redis():
-    assert "redis" not in sys.modules
+    # Checked in a fresh interpreter: another test in this process (for example a
+    # live integration test) may already have imported `redis`.
+    code = (
+        "import sys, fintech_feature_platform.fs_core.stores.valkey_online; "
+        "sys.exit(int('redis' in sys.modules))"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code], check=False, capture_output=True, text=True
+    )
+    # rc 1 with empty stderr: the SDK was imported; a traceback: the import itself failed.
+    assert done.returncode == 0, done.stderr
 
 
 def test_key_builder():
