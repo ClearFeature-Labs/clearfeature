@@ -8,8 +8,8 @@ is absent.
 | Non-goal | Verified by |
 |---|---|
 | **Online F3** (model inference in the online path) | planner rejects direct + transitive F3 (runner A8–A9, C8); `online_worker.py` contains no `ModelRunner` reference (no automated test — verification absent) |
-| **Spark / Ray runtime** | no `pyspark`/`ray` import anywhere in `src` (no automated test — verification absent); T1 trigger checklist gates future adoption (threshold stated in runner check D5, a constant-arithmetic check) |
-| **ClickHouse / Iceberg backend** | no `clickhouse` import in `src` (no automated test — verification absent); T3 trigger gates adoption (named in runner check D6, a constant-arithmetic check) |
+| **Spark / Ray runtime** | no `pyspark`/`ray` import anywhere in `src` (no automated test — verification absent); the T1 scale trigger gates future adoption (defined in `known_limitations.md`; a watch-list item, not an automated check) |
+| **ClickHouse / Iceberg backend** | no `clickhouse` import in `src` (no automated test — verification absent); the T3 scale trigger gates adoption (defined in `known_limitations.md`; a watch-list item, not an automated check) |
 | **AutoML / model training platform** | `fs_core/training.py` builds PIT *datasets*; no training/fit code exists; models arrive pinned by URI+digest |
 | **UI / feature marketplace** | no frontend/UI code; catalog remains read-only API surface |
 | **Arbitrary online SQL** | DWH is an ingestion boundary: `online_worker.py` has no DWH/SQL reference (no automated test — verification absent; the batch-worker equivalent is `tests/api/test_batch_manifest_jobs.py::test_worker_never_imports_dwh_reader`); workers never execute SQL from requests |

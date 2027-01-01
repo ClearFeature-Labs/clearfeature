@@ -162,6 +162,6 @@ cache of offline history — rebuild is the honest DR plan); MinIO distributed m
 external S3; backup/restore drills; TLS everywhere + a secrets manager; monitoring/alerting
 (metrics endpoint exists, the stack is the client's); failover tests.
 
-Sizing/scale-out beyond tier M is trigger-gated: see the T1/T2/T3 trigger checks in
-`scripts/run_beta_acceptance.py` (section D) — do not adopt Spark/ClickHouse
-et al. without a measured trigger.
+Sizing/scale-out beyond tier M is trigger-gated: see the T1/T2/T3 scale triggers in
+`docs/beta_acceptance/known_limitations.md` (a watch list; no automated check measures
+them) — do not adopt Spark/ClickHouse et al. without a measured trigger.

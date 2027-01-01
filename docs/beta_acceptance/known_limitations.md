@@ -10,9 +10,20 @@ Nothing here contradicts a beta promise; each item states its impact and path fo
   test_postgres_offline_store.py`); same for Kafka/Valkey/MinIO integration gates and
   `scripts/run_local_backend_smoke.sh`. The default suite and the acceptance runner are
   deliberately Docker-free.
-- **20–30M-scale run is arithmetic/checklist only**: no local execution of a real 20M-item
-  job; the acceptance runner (`scripts/run_beta_acceptance.py`, section D) carries the
-  tier-M arithmetic and the T1 trigger checklist instead.
+- **20–30M-scale run is not executed**: there is no local execution of a real 20M-item
+  job, and no check measures scale. The acceptance runner
+  (`scripts/run_beta_acceptance.py`) only prints the scale triggers below as a watch
+  list; they are not counted in its pass total.
+
+## Scale triggers (watch list, not verified)
+
+Signals that a deployment is outgrowing the beta sizing. They are for operators to
+watch; no test or runner check measures them, and the figures are planning thresholds,
+not measured limits.
+
+- T1: a batch job above 20M items, or beyond the 8 h envelope
+- T2: online load above 2k RPS
+- T3: offline history above 5-10 TB
 
 ## Deferred hardening
 
