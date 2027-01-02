@@ -165,8 +165,8 @@ Without `FSP_VALKEY_INTEGRATION=1` the live test is skipped.
 The FastAPI app selects its backend via `FSP_BACKEND` (default `memory`). Memory mode
 is fully in-process and needs none of the services above. `FSP_BACKEND=local` wires the
 real backends — MinIO payloads, Postgres metadata + offline history, Valkey online —
-behind the same routes. Local mode is opt-in; every service of the Compose stack runs
-in it.
+behind the same routes. Local mode is opt-in; the API and every worker of the Compose
+stack run in it.
 
 Local-mode env vars (`FSP_POSTGRES_DSN`, `FSP_MINIO_*`, `FSP_VALKEY_*`) default to the
 services above. Notes:
@@ -174,7 +174,7 @@ services above. Notes:
 - Required extras: `api`, `storage`, `postgres` and `online` (command below).
 - Postgres connections come from one `psycopg_pool` pool per process
   (`FSP_DB_POOL_SIZE`, default 4); `0` opens a fresh connection per operation.
-- The MinIO bucket is **auto-created** (`create_bucket=True`).
+- The MinIO bucket is created on the first payload write (`create_bucket=True`).
 - The app does not apply the schema at startup; see "Postgres schema" above.
 
 Run the app in local mode:

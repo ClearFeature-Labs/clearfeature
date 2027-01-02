@@ -121,9 +121,9 @@ anything wider is a deliberate production decision with real credentials and TLS
 
 Named volumes: `pgdata` (`/var/lib/postgresql/data`), `valkeydata` (`/data`, AOF with
 `appendfsync everysec`, `noeviction` — the online store must fail loudly, not evict),
-`miniodata`, `redpandadata`. Postgres auto-applies `infra/postgres/*.sql` (001–008, in
-filename order) on **first init of an empty volume**; migrations added later are applied
-manually (`psql "$FSP_POSTGRES_DSN" -f infra/postgres/00X_*.sql`). Note: this file sets
+`miniodata`, `redpandadata`. Postgres auto-applies `infra/postgres/*.sql` (in filename
+order) on **first init of an empty volume**; migrations added later are applied to an
+existing volume with `bash scripts/apply_postgres_migrations.sh`. Note: this file sets
 the Compose project name `fsp-dev`, so volumes are `fsp-dev_pgdata` etc. — volumes created
 by the old unnamed file (`<dirname>_pgdata`) are not migrated automatically.
 
