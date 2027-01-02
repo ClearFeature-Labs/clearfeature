@@ -434,10 +434,21 @@ Status store semantics:
 * The worker writes the terminal status/result to the low-latency status store
   only after downstream FeatureWriteSet/status events are acknowledged, so
   `completed` implies the offline/audit write is durably enqueued.
-* Status entries have an explicit TTL (>= 15 minutes). This endpoint reads the
-  status store first and falls back to the Postgres metadata projection after
-  TTL. The projection is eventually consistent and may briefly lag; callers
-  must tolerate `metadata_write_status = pending`.
+* Status entries have an explicit TTL (>= 15 minutes, `FSP_REQUEST_STATUS_TTL_S`,
+  default 24 hours). This endpoint reads the status store first. While the entry
+  exists, callers must tolerate `metadata_write_status = pending`: the metadata
+  projection is eventually consistent and may briefly lag.
+* After the TTL the endpoint answers from the Postgres metadata projection, with
+  the same response fields and these differences:
+  * `started_at` is `null` (the projection does not record it);
+  * `metadata_write_status` is `written` (the projection row is the evidence);
+  * `offline_write_status` is `failed_dlq` when the offline write was dead-lettered
+    and `null` otherwise. The projection records the offline write as requested
+    but not as completed, so it cannot report `written`.
+* `404` when neither the status entry nor a complete projection row exists. A
+  projection row that lacks a field the response requires counts as missing.
+* `503` with `{"detail": "request metadata store unavailable"}` when the status
+  entry is gone and the projection cannot be read. The request may exist; retry.
 
 ---
 
@@ -953,5 +964,5 @@ Recommended status codes:
   unexpected server-side failure
 
 503 Service Unavailable
-  required dependency unavailable, for example Kafka or MinIO
+  required dependency unavailable, for example Kafka, MinIO or the metadata store
 ```

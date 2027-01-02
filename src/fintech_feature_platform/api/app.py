@@ -638,6 +638,57 @@ def _reconcile_metadata_status(backend: AppBackend, status: RequestStatus) -> Re
     return dataclasses.replace(status, metadata_write_status="written", updated_at=now)
 
 
+# Fields the status response requires and a projection row may lack: the row is built
+# event by event, so one made from only some of a request's events is incomplete.
+_PROJECTION_REQUIRED = (
+    "job_id", "status", "entity_type", "entity_key", "view", "view_version", "created_at",
+)
+
+
+def _request_status_from_projection(
+    backend: AppBackend, request_id: str
+) -> FeatureRequestStatusResponse:
+    """Answer a status read from the durable request projection.
+
+    Used when the operational status entry is gone (its TTL passed). The projection
+    has no ``started_at``. Its ``offline_write_status`` is set to ``pending`` when the
+    offline write is requested and is not updated when that write completes, so only a
+    dead-lettered offline write is reported; otherwise the field is null. The row
+    itself is the evidence for ``metadata_write_status = "written"``.
+    """
+    try:
+        durable = backend.metadata.get_request(request_id)
+    except Exception as exc:  # noqa: BLE001 - "unknown" would be a false answer here
+        raise HTTPException(
+            status_code=503, detail="request metadata store unavailable"
+        ) from exc
+    if durable is None or any(getattr(durable, name) is None for name in _PROJECTION_REQUIRED):
+        raise HTTPException(
+            status_code=404,
+            detail=f"unknown or expired request_id {request_id!r}",
+        )
+    offline = durable.offline_write_status
+    return FeatureRequestStatusResponse(
+        request_id=durable.request_id,
+        job_id=durable.job_id,
+        status=durable.status,
+        entity_type=durable.entity_type,
+        entity_key=dict(durable.entity_key),
+        view=durable.view,
+        view_version=durable.view_version,
+        requested_features=list(durable.requested_features),
+        requested_feature_groups=list(durable.requested_feature_groups),
+        online_write_status=durable.online_write_status,
+        offline_write_status=offline if offline == "failed_dlq" else None,
+        metadata_write_status="written",
+        created_at=durable.created_at,
+        updated_at=durable.updated_at,
+        started_at=None,
+        finished_at=durable.finished_at,
+        error=durable.error,
+    )
+
+
 def _read_request_result(
     backend: AppBackend,
     request_id: str,
@@ -1771,10 +1822,7 @@ def create_app(
         # Read-only request lifecycle. Exposes no object_key/storage_uri/values/payloads.
         status = backend.status.get(request_id)
         if status is None:
-            raise HTTPException(
-                status_code=404,
-                detail=f"unknown or expired request_id {request_id!r}",
-            )
+            return _request_status_from_projection(backend, request_id)
         status = _reconcile_metadata_status(backend, status)
         return FeatureRequestStatusResponse(
             request_id=status.request_id,
