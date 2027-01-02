@@ -62,7 +62,7 @@ fresh volume — the full "new machine" experience.
 
 ## 4. How migrations work
 
-- Postgres initdb applies `infra/postgres/*.sql` (001–008, filename order) **only on the
+- Postgres initdb applies `infra/postgres/*.sql` (filename order) **only on the
   first initialization of an EMPTY volume** (`/docker-entrypoint-initdb.d`).
 - An **existing volume** gets nothing automatically. The smoke verifies the 8 required
   tables and fails with a clear message if any is missing. Then either:

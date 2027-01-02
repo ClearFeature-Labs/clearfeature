@@ -67,7 +67,7 @@ SMOKE_USER="smoke_0072_user"
 SMOKE_APP="smoke_0072_app"
 ENTITY_ENCODED="user_id=${SMOKE_USER}|application_id=${SMOKE_APP}"
 
-# Tables that infra/postgres/*.sql must have created (001..008).
+# Tables that infra/postgres/*.sql must have created.
 REQUIRED_TABLES="raw_reports_meta features_offline feature_requests request_events \
 batch_jobs batch_chunks source_dataset_manifests source_dataset_items"
 
