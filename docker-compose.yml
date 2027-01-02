@@ -166,7 +166,8 @@ services:
     <<: *common
     # The previous image (quay.io/minio/minio) can no longer be pulled anonymously and
     # Docker Hub has no such repository, so this is the Chainguard build of MinIO, pinned
-    # by digest.
+    # by digest (MinIO RELEASE.2026-12-21T00-09-29Z; the CI job `integration` prints the
+    # release, so a digest change shows which release it brings).
     # It runs as a non-root user by default; root keeps an existing `miniodata` volume
     # (written by the previous image as root) readable and writable.
     image: cgr.dev/chainguard/minio@sha256:474964d16792c39330e2c0abbf52ed515c3e4ac0fcdec977705ee1eae4e63e60
