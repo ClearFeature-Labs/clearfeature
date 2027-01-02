@@ -214,10 +214,23 @@ FSP_LOCAL_BACKEND_INTEGRATION=1 FSP_POSTGRES_INTEGRATION=1 \
 docker compose down
 ```
 
-The run passes when nothing fails and the `-rs` skip report lists only two tests: the
-Kafka test (its own gate `FSP_KAFKA_INTEGRATION`, which also needs the `kafka` extra and
-Redpanda) and the Parquet export test (needs `pyarrow`). A skip that names one of the
-four variables above means that variable was not set.
+The run passes when nothing fails and the `-rs` skip report lists only three tests: the
+two broker tests (gate `FSP_KAFKA_INTEGRATION`, see below) and the Parquet export test
+(needs `pyarrow`). A skip that names one of the four variables above means that variable
+was not set.
+
+The broker tests talk to Redpanda through the Kafka-protocol client of the `kafka`
+extra. Run them on their own: with that extra installed, the tests that check the error
+message for a missing extra fail. The CI job `integration` does the same in a separate
+step.
+
+```bash
+uv sync --extra dev --extra storage --extra postgres --extra online --extra kafka
+docker compose up -d --wait redpanda
+FSP_KAFKA_INTEGRATION=1 uv run python -m pytest -rs \
+  tests/fs_core/events/test_kafka_integration.py tests/api/test_online_admission.py
+docker compose down
+```
 
 The stores need the current schema. Compose applies `infra/postgres/*.sql` only when it
 initialises an empty Postgres volume; on an existing volume run

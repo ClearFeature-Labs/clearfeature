@@ -26,6 +26,7 @@ from contextlib import closing
 from datetime import datetime, timedelta
 from typing import Any
 
+from fintech_feature_platform.api.admission import build_online_lag
 from fintech_feature_platform.api.backend import (
     AppBackend,
     build_event_publisher,
@@ -391,6 +392,10 @@ def build_local_backend(settings: Settings) -> AppBackend:
         probes.append(DependencyProbe(DEP_KAFKA, events.ping))
     readiness_probes = tuple(probes)
 
+    # Online admission control. The broker client is created on the first read, so
+    # the worker processes, which never read it, open no connection.
+    online_lag = build_online_lag(settings)
+
     def make_storage_uri(report_type: str, report_ref: str, report_ts: datetime) -> str:
         return build_s3_storage_uri(bucket, report_type, report_ref, report_ts)
 
@@ -434,4 +439,5 @@ def build_local_backend(settings: Settings) -> AppBackend:
         source_datasets=_PostgresSourceDatasetRepo(pg),
         metrics=metrics,
         readiness_probes=readiness_probes,
+        online_lag=online_lag,
     )

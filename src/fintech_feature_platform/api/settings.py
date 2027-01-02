@@ -124,6 +124,13 @@ class Settings:
     # deadline_ms is clamped to [1, this] before expires_at = event_ts + deadline_ms.
     # A sanity guardrail against absurd deadlines, not a full admission controller.
     online_max_deadline_ms: int = 60000
+    # Admission control for online requests: refuse with 429 while the online worker
+    # group is more than this many messages behind on the online topic. 0 = off.
+    # The API reads the lag from the broker (FSP_EVENTS=kafka) at most once per
+    # online_lag_refresh_s; an unknown lag admits.
+    online_max_consumer_lag: int = 0
+    online_lag_refresh_s: float = 1.0
+    online_admission_retry_after_s: int = 5
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
@@ -273,6 +280,16 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
         hybrid_poll_ms=_parse_int(env.get("FSP_HYBRID_POLL_MS"), defaults.hybrid_poll_ms),
         online_max_deadline_ms=_parse_int(
             env.get("FSP_ONLINE_MAX_DEADLINE_MS"), defaults.online_max_deadline_ms
+        ),
+        online_max_consumer_lag=_parse_int(
+            env.get("FSP_ONLINE_MAX_CONSUMER_LAG"), defaults.online_max_consumer_lag
+        ),
+        online_lag_refresh_s=_parse_float(
+            env.get("FSP_ONLINE_LAG_REFRESH_S"), defaults.online_lag_refresh_s
+        ),
+        online_admission_retry_after_s=_parse_int(
+            env.get("FSP_ONLINE_ADMISSION_RETRY_AFTER_S"),
+            defaults.online_admission_retry_after_s,
         ),
     )
 

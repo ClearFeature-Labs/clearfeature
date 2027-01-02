@@ -246,9 +246,30 @@ Request rules:
 * `deadline_ms` is measured from the published event's `event_ts`
   (`expires_at = event_ts + deadline_ms`); on expiry the worker publishes
   `deadline_expired` and does not write Valkey.
-* If online consumer lag implies the deadline cannot be met, the API may reject
-  with 429 (admission control) or degrade a hybrid request to pending, instead
-  of accepting work that will expire in the queue.
+* Admission control (off by default): when `FSP_ONLINE_MAX_CONSUMER_LAG` is greater
+  than 0 and the online worker group is more than that many messages behind on the
+  online topic, this endpoint and `POST /v1/feature-requests/compute` answer `429`
+  with `{"detail": "online queue lag exceeds the admission limit"}` and a
+  `Retry-After` header (`FSP_ONLINE_ADMISSION_RETRY_AFTER_S`, default 5 seconds),
+  instead of accepting work that would expire in the queue. Nothing is stored or
+  published and no `request_id` is issued; submit again after the delay.
+  * The limit is a message count, not an estimate of whether a given deadline can
+    be met. The lag is the number of messages the online worker group still has to
+    consume, counted the way the worker starts (`FSP_KAFKA_AUTO_OFFSET_RESET`).
+  * The API reads the lag from the broker at most once per
+    `FSP_ONLINE_LAG_REFRESH_S` (default 1 second) and never decides on a reading
+    older than two such intervals. A request that arrives while the reading is being
+    refreshed is decided on the previous reading, or admitted when that reading is
+    too old. An interval shorter than one broker read (a few milliseconds locally)
+    therefore lets a share of requests through; keep it at about one second.
+  * `Retry-After` is at least 1.
+  * A request with an invalid entity key, no reports, or an unknown view, feature or
+    feature group is `400` whatever the queue length.
+  * The request is admitted when the lag cannot be read and when there is no lag
+    source (`FSP_EVENTS` is not `kafka`, memory backend). While the broker does not
+    answer the lag query, one request per refresh interval waits for it (about one
+    second per broker call) before it is admitted. A broker that does not
+    acknowledge the publish is still `503`.
 
 ---
 
@@ -947,7 +968,7 @@ Recommended status codes:
   valid JSON but semantically invalid feature request
 
 429 Too Many Requests
-  admission control: online queue lag makes the requested deadline unachievable
+  admission control: the online queue is longer than the configured limit
 
 500 Internal Server Error
   unexpected server-side failure
