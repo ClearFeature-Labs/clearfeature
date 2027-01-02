@@ -86,6 +86,13 @@ jobs:
       - name: Start Postgres, MinIO and Valkey
         run: docker compose up -d --wait postgres minio valkey
 
+      # The image is pinned by digest, so print the release it contains; the console is
+      # a documented endpoint (infra/README.md) that no test requests.
+      - name: MinIO release and console
+        run: |
+          docker compose exec -T minio minio --version
+          curl -fsS -o /dev/null http://127.0.0.1:9001/
+
       - name: Tests with the integration gates open
         shell: bash
         env:
