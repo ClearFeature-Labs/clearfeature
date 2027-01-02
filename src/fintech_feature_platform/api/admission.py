@@ -35,8 +35,9 @@ def lag_from_offsets(
 
     A partition without a committed offset counts from where the worker will start:
     ``high`` (nothing to consume) when ``auto_offset_reset`` is ``latest`` or one of
-    its aliases, ``low`` otherwise. Counting a ``latest`` group from ``low`` would report a queue the
-    worker never reads, and the refusals it causes would keep that number from falling.
+    its aliases, ``low`` otherwise. Counting a ``latest`` group from ``low`` would
+    report a queue the worker never reads, and the refusals it causes would keep that
+    number from falling.
     A committed offset below ``low`` counts from ``low``: those messages are gone.
     """
     total = 0
