@@ -48,6 +48,8 @@ x-app-env: &app-env
   # Online admission control: the API answers 429 while the online worker group is
   # more than this many messages behind. 0 (default) = off.
   FSP_ONLINE_MAX_CONSUMER_LAG: ${FSP_ONLINE_MAX_CONSUMER_LAG:-0}
+  FSP_ONLINE_LAG_REFRESH_S: ${FSP_ONLINE_LAG_REFRESH_S:-1}
+  FSP_ONLINE_ADMISSION_RETRY_AFTER_S: ${FSP_ONLINE_ADMISSION_RETRY_AFTER_S:-5}
   # Read by the one-shot topic-init service only : canonical fp.* topics
   # are provisioned grow-only before any worker consumes. RF must stay 1 on one broker.
   FSP_KAFKA_TOPIC_PARTITIONS: ${FSP_KAFKA_TOPIC_PARTITIONS:-4}

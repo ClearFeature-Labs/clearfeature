@@ -20,19 +20,28 @@ from collections.abc import Callable, Mapping
 
 
 def lag_from_offsets(
-    committed: Mapping[int, int | None], watermarks: Mapping[int, tuple[int, int]]
+    committed: Mapping[int, int | None],
+    watermarks: Mapping[int, tuple[int, int]],
+    auto_offset_reset: str = "earliest",
 ) -> int:
-    """Messages the group has not committed yet, summed over the topic's partitions.
+    """Messages the group still has to consume, summed over the topic's partitions.
 
     ``committed`` maps a partition to the group's committed offset (``None`` or a
-    negative value when it has none); ``watermarks`` maps it to ``(low, high)``. A
-    partition without a committed offset counts from ``low``: a new group starts at
-    the earliest retained message.
+    negative value when it has none); ``watermarks`` maps it to ``(low, high)``.
+
+    A partition without a committed offset counts from where the worker will start:
+    ``low`` with ``auto_offset_reset="earliest"``, ``high`` (nothing to consume) with
+    ``"latest"``. Counting a ``latest`` group from ``low`` would report a queue the
+    worker never reads, and the refusals it causes would keep that number from falling.
+    A committed offset below ``low`` counts from ``low``: those messages are gone.
     """
     total = 0
     for partition, (low, high) in watermarks.items():
         offset = committed.get(partition)
-        position = low if offset is None or offset < 0 else offset
+        if offset is None or offset < 0:
+            position = high if auto_offset_reset == "latest" else low
+        else:
+            position = max(low, offset)
         total += max(0, high - position)
     return total
 
@@ -42,14 +51,16 @@ def kafka_group_lag_reader(
     group_id: str,
     topic: str,
     client_id: str,
+    auto_offset_reset: str = "earliest",
     timeout_s: float = 1.0,
 ) -> Callable[[], int]:
     """Return a function that reads ``group_id``'s lag on ``topic`` from the broker.
 
     The client is created on the first call (``confluent-kafka`` is imported lazily,
     ``kafka`` extra). It only fetches offsets: it never subscribes, so it does not
-    join the group or take partitions from the worker. Every broker call is bounded by
-    ``timeout_s``; a failure raises. Not safe for concurrent calls: use ``CachedLag``.
+    join the group or take partitions from the worker. ``auto_offset_reset`` must be
+    the worker's own setting (see ``lag_from_offsets``). Every broker call is bounded
+    by ``timeout_s``; a failure raises. Not safe for concurrent calls: use ``CachedLag``.
     """
     consumer = None
 
@@ -75,16 +86,39 @@ def kafka_group_lag_reader(
             tp.partition: consumer.get_watermark_offsets(tp, timeout=timeout_s, cached=False)
             for tp in partitions
         }
-        return lag_from_offsets(committed, watermarks)
+        return lag_from_offsets(committed, watermarks, auto_offset_reset)
 
     return read
+
+
+def build_online_lag(settings) -> CachedLag | None:
+    """The API's lag source for online admission control, or None when there is none.
+
+    There is one only when events go through Kafka and the rule is switched on. It
+    reads the online worker's own group on the online topic.
+    """
+    if settings.events != "kafka" or settings.online_max_consumer_lag <= 0:
+        return None
+    from fintech_feature_platform.fs_core.events.topics import FEATURE_COMPUTE_ONLINE
+
+    return CachedLag(
+        kafka_group_lag_reader(
+            settings.kafka_bootstrap_servers,
+            settings.kafka_consumer_group,
+            FEATURE_COMPUTE_ONLINE,
+            settings.kafka_client_id,
+            settings.kafka_auto_offset_reset,
+        ),
+        settings.online_lag_refresh_s,
+    )
 
 
 class CachedLag:
     """One reading of ``read`` per ``ttl_s`` seconds; a failed reading is ``None``.
 
-    While one thread refreshes, the others get the previous reading instead of
-    waiting for the broker.
+    A reading older than ``ttl_s`` is never returned. While one thread refreshes, the
+    others get ``None`` (unknown, so they are admitted) instead of waiting for the
+    broker or acting on an old reading.
     """
 
     def __init__(
@@ -105,7 +139,7 @@ class CachedLag:
         if read_at is not None and self._clock() - read_at < self._ttl_s:
             return self._value
         if not self._lock.acquire(blocking=False):
-            return self._value
+            return None
         try:
             try:
                 value = self._read()

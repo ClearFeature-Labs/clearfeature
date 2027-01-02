@@ -446,7 +446,7 @@ def _check_online_admission(backend: AppBackend, settings: Settings) -> None:
     raise HTTPException(
         status_code=429,
         detail="online queue lag exceeds the admission limit",
-        headers={"Retry-After": str(settings.online_admission_retry_after_s)},
+        headers={"Retry-After": str(max(1, settings.online_admission_retry_after_s))},
     )
 
 

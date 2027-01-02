@@ -117,13 +117,16 @@ def test_lag_at_the_limit_is_admitted(monkeypatch, endpoint):
 @pytest.mark.parametrize("endpoint", _ENDPOINTS)
 def test_rule_is_off_by_default(monkeypatch, endpoint):
     monkeypatch.delenv("FSP_ONLINE_MAX_CONSUMER_LAG", raising=False)
+    reads = []
 
     def lag():
-        raise AssertionError("the lag source must not be read while the rule is off")
+        reads.append(1)
+        return 10**6
 
     backend = _backend(lag)
     assert _post(backend, endpoint).status_code in (200, 202)
     assert len(backend.events.published) == 1
+    assert reads == []  # the lag source is not even read while the rule is off
 
 
 @pytest.mark.parametrize("endpoint", _ENDPOINTS)
@@ -205,6 +208,72 @@ def test_committed_offset_past_the_end_is_not_negative_lag():
     assert lag_from_offsets({0: 12}, {0: (0, 10)}) == 0
 
 
+def test_a_latest_group_without_a_commit_has_nothing_queued():
+    # Such a worker starts at the end of the partition. Counting from the start would
+    # report messages it never reads; refusing on that number would keep it from
+    # falling, because no new message could arrive to make the worker commit.
+    offsets = ({0: None, 1: -1001, 2: 4}, {0: (0, 10), 1: (0, 4), 2: (0, 9)})
+    assert lag_from_offsets(*offsets, auto_offset_reset="latest") == 5
+    assert lag_from_offsets(*offsets, auto_offset_reset="earliest") == 19
+
+
+def test_committed_offset_below_the_retained_range_counts_from_its_start():
+    assert lag_from_offsets({0: 2}, {0: (6, 10)}) == 4
+
+
+def test_negative_retry_after_setting_is_sent_as_one_second(monkeypatch):
+    monkeypatch.setenv("FSP_ONLINE_MAX_CONSUMER_LAG", "1")
+    monkeypatch.setenv("FSP_ONLINE_ADMISSION_RETRY_AFTER_S", "-3")
+    response = _post(_backend(lambda: 2), "/v1/feature-requests")
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "1"
+
+
+# --- wiring ------------------------------------------------------------------
+
+def test_lag_source_exists_only_for_kafka_events_with_the_rule_on(monkeypatch):
+    from fintech_feature_platform.api import admission
+
+    calls = []
+
+    def fake_reader(*args):
+        calls.append(args)
+        return lambda: 42
+
+    monkeypatch.setattr(admission, "kafka_group_lag_reader", fake_reader)
+    on = {"FSP_EVENTS": "kafka", "FSP_ONLINE_MAX_CONSUMER_LAG": "10",
+          "FSP_KAFKA_BOOTSTRAP_SERVERS": "broker:1", "FSP_KAFKA_CONSUMER_GROUP": "workers",
+          "FSP_KAFKA_CLIENT_ID": "cid", "FSP_KAFKA_AUTO_OFFSET_RESET": "latest",
+          "FSP_ONLINE_LAG_REFRESH_S": "3"}
+
+    off = load_settings({**on, "FSP_ONLINE_MAX_CONSUMER_LAG": "0"})
+    assert admission.build_online_lag(off) is None
+    assert admission.build_online_lag(load_settings({**on, "FSP_EVENTS": "memory"})) is None
+    assert calls == []
+
+    lag = admission.build_online_lag(load_settings(on))
+    # The online worker's own group, topic and start position.
+    assert calls == [("broker:1", "workers", "fp.feature-compute.online", "cid", "latest")]
+    assert lag() == 42
+    assert lag._ttl_s == 3.0
+
+
+def test_compose_passes_the_admission_settings_to_the_app():
+    from pathlib import Path
+
+    import yaml
+
+    root = Path(__file__).resolve().parents[2]
+    env = yaml.safe_load((root / "docker-compose.yml").read_text(encoding="utf-8"))["x-app-env"]
+    assert env["FSP_ONLINE_MAX_CONSUMER_LAG"] == "${FSP_ONLINE_MAX_CONSUMER_LAG:-0}"
+    assert env["FSP_ONLINE_LAG_REFRESH_S"] == "${FSP_ONLINE_LAG_REFRESH_S:-1}"
+    assert env["FSP_ONLINE_ADMISSION_RETRY_AFTER_S"] == "${FSP_ONLINE_ADMISSION_RETRY_AFTER_S:-5}"
+    example = (root / ".env.example").read_text(encoding="utf-8")
+    for name in env:
+        if name.startswith("FSP_ONLINE_"):
+            assert f"{name}=" in example
+
+
 def test_cached_lag_reads_the_source_once_per_interval():
     now = [100.0]
     reads = []
@@ -237,6 +306,36 @@ def test_cached_lag_turns_a_failed_read_into_unknown_for_the_interval():
     assert lag() is None  # not retried within the interval
     now[0] = 1.0
     assert lag() == 7
+
+
+def test_cached_lag_never_returns_a_reading_older_than_the_interval():
+    # A caller that arrives while another thread refreshes gets "unknown", not the
+    # previous reading (which may be hours old after an idle period) and not a wait.
+    import threading
+
+    now = [0.0]
+    entered, release = threading.Event(), threading.Event()
+    readings = [500]
+
+    def read():
+        if readings:
+            return readings.pop(0)
+        entered.set()
+        assert release.wait(5)
+        return 0
+
+    lag = CachedLag(read, ttl_s=1.0, clock=lambda: now[0])
+    assert lag() == 500
+    now[0] = 600.0
+    refreshed = []
+    refresher = threading.Thread(target=lambda: refreshed.append(lag()))
+    refresher.start()
+    assert entered.wait(5)
+    assert lag() is None  # returns at once; the refresh is still in progress
+    release.set()
+    refresher.join(5)
+    assert refreshed == [0]
+    assert lag() == 0
 
 
 # --- real broker ---------------------------------------------------------------
