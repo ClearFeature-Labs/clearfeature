@@ -12,7 +12,7 @@ permissions:
 # One uv version for every job. "latest" would let a uv release break CI with no change
 # in this repository; raise this deliberately.
 env:
-  UV_VERSION: "0.14.0"
+  PINNED_UV_VERSION: "0.14.0"
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -31,7 +31,7 @@ jobs:
       - name: Install uv with Python 3.12
         uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
         with:
-          version: ${{ env.UV_VERSION }}
+          version: ${{ env.PINNED_UV_VERSION }}
           python-version: "3.12"
 
       - name: Sync supported extras
@@ -72,7 +72,7 @@ jobs:
       - name: Install uv with Python 3.12
         uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
         with:
-          version: ${{ env.UV_VERSION }}
+          version: ${{ env.PINNED_UV_VERSION }}
           python-version: "3.12"
 
       - name: Sync the extras the gated tests need
@@ -97,13 +97,17 @@ jobs:
 
       # A gated test that is skipped proves nothing. Only the Kafka test (own gate, needs
       # the kafka extra and Redpanda) and the Parquet test (needs pyarrow) may be skipped.
+      # The count from pytest's summary line must equal the number of allowed SKIPPED
+      # lines, so a log without a skip report cannot pass.
       - name: Fail on an unexpected skip
         shell: bash
         run: |
-          unexpected="$(grep '^SKIPPED' pytest.log | grep -vE 'FSP_KAFKA_INTEGRATION|pyarrow' || true)"
-          if [ -n "$unexpected" ]; then
-            echo "Unexpected skipped tests:"
-            echo "$unexpected"
+          allowed='tests/(fs_core/events/test_kafka_integration|api/test_feature_dataset_export)\.py'
+          reported="$(tail -n 1 pytest.log | grep -oE '[0-9]+ skipped' | grep -oE '[0-9]+' || echo 0)"
+          listed="$(grep -cE "^SKIPPED \[[0-9]+\] ${allowed}:" pytest.log || true)"
+          echo "skipped in summary: ${reported}; allowed skips listed: ${listed}"
+          if [ "${reported}" != "${listed}" ]; then
+            grep '^SKIPPED' pytest.log || true
             exit 1
           fi
 
