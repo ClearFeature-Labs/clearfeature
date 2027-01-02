@@ -246,9 +246,20 @@ Request rules:
 * `deadline_ms` is measured from the published event's `event_ts`
   (`expires_at = event_ts + deadline_ms`); on expiry the worker publishes
   `deadline_expired` and does not write Valkey.
-* If online consumer lag implies the deadline cannot be met, the API may reject
-  with 429 (admission control) or degrade a hybrid request to pending, instead
-  of accepting work that will expire in the queue.
+* Admission control (off by default): when `FSP_ONLINE_MAX_CONSUMER_LAG` is greater
+  than 0 and the online worker group is more than that many messages behind on the
+  online topic, this endpoint and `POST /v1/feature-requests/compute` answer `429`
+  with `{"detail": "online queue lag exceeds the admission limit"}` and a
+  `Retry-After` header (`FSP_ONLINE_ADMISSION_RETRY_AFTER_S`, default 5 seconds),
+  instead of accepting work that would expire in the queue. Nothing is stored or
+  published and no `request_id` is issued; submit again after the delay.
+  * The limit is a message count, not an estimate of whether a given deadline can
+    be met. The API reads the lag from the broker at most once per
+    `FSP_ONLINE_LAG_REFRESH_S` (default 1 second), so the decision can be that stale.
+  * A request that fails validation is `400` whatever the queue length.
+  * The request is admitted when the lag cannot be read (broker not answering) and
+    when there is no lag source (`FSP_EVENTS` is not `kafka`, memory backend). A
+    broker that does not acknowledge the publish is still `503`.
 
 ---
 
@@ -947,7 +958,7 @@ Recommended status codes:
   valid JSON but semantically invalid feature request
 
 429 Too Many Requests
-  admission control: online queue lag makes the requested deadline unachievable
+  admission control: the online queue is longer than the configured limit
 
 500 Internal Server Error
   unexpected server-side failure

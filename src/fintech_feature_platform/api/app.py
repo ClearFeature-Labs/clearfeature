@@ -423,6 +423,33 @@ def _find_view_by_name(
     raise ValueError(f"unknown view {name!r}")
 
 
+def _check_online_admission(backend: AppBackend, settings: Settings) -> None:
+    """Refuse new online work (429) while the online worker's queue is too long.
+
+    Off unless ``online_max_consumer_lag`` > 0. Admits when the backend has no lag
+    source or the lag is unknown: this check must not stop intake on its own (a
+    broker that is down is reported by the publish, as 503).
+    """
+    limit = settings.online_max_consumer_lag
+    if limit <= 0 or backend.online_lag is None:
+        return
+    try:
+        lag = backend.online_lag()
+    except Exception:  # noqa: BLE001 - unknown lag admits
+        return
+    if lag is None or lag <= limit:
+        return
+    log_event(
+        _request_logger, logging.WARNING, "feature_request_rejected_lag",
+        lag=lag, limit=limit,
+    )
+    raise HTTPException(
+        status_code=429,
+        detail="online queue lag exceeds the admission limit",
+        headers={"Retry-After": str(settings.online_admission_retry_after_s)},
+    )
+
+
 def _submit_feature_request(
     backend: AppBackend, request: FeatureRequestIn, settings: Settings
 ) -> _SubmitResult:
@@ -451,6 +478,10 @@ def _submit_feature_request(
     except (PlannerError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     output_features = list(plan.compute_features)
+
+    # After validation (a caller's own mistake is 400 whatever the queue length) and
+    # before anything is stored or published.
+    _check_online_admission(backend, settings)
 
     request_id = f"freq_{uuid4().hex}"
     job_id = f"job_{uuid4().hex}"

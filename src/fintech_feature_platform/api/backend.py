@@ -105,6 +105,10 @@ class AppBackend:
     # already-initialized clients. Empty for the memory backend (no external
     # dependencies -> always ready); role filtering happens in api/readiness.py.
     readiness_probes: tuple = ()
+    # Current lag of the online worker group, in messages, or None when unknown.
+    # None here (memory backend, events not on Kafka) means there is no lag source:
+    # online admission control (api/admission.py) then always admits.
+    online_lag: Callable[[], int | None] | None = None
 
 
 # --- sample (local/demo) wiring; domain logic, deliberately not in fs_core ---

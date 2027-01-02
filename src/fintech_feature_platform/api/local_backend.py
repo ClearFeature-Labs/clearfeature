@@ -26,6 +26,7 @@ from contextlib import closing
 from datetime import datetime, timedelta
 from typing import Any
 
+from fintech_feature_platform.api.admission import CachedLag, kafka_group_lag_reader
 from fintech_feature_platform.api.backend import (
     AppBackend,
     build_event_publisher,
@@ -40,6 +41,7 @@ from fintech_feature_platform.api.readiness import (
 )
 from fintech_feature_platform.api.settings import Settings
 from fintech_feature_platform.api.storage_uri import build_s3_storage_uri
+from fintech_feature_platform.fs_core.events.topics import FEATURE_COMPUTE_ONLINE
 from fintech_feature_platform.fs_core.feature_store import FeatureStore
 from fintech_feature_platform.fs_core.observability.catalog import (
     fully_qualified_feature_ids,
@@ -391,6 +393,20 @@ def build_local_backend(settings: Settings) -> AppBackend:
         probes.append(DependencyProbe(DEP_KAFKA, events.ping))
     readiness_probes = tuple(probes)
 
+    # Online admission control: a lag source exists only when events go through Kafka
+    # and the rule is switched on. The broker client is created on the first read.
+    online_lag = None
+    if settings.events == "kafka" and settings.online_max_consumer_lag > 0:
+        online_lag = CachedLag(
+            kafka_group_lag_reader(
+                settings.kafka_bootstrap_servers,
+                settings.kafka_consumer_group,
+                FEATURE_COMPUTE_ONLINE,
+                settings.kafka_client_id,
+            ),
+            settings.online_lag_refresh_s,
+        )
+
     def make_storage_uri(report_type: str, report_ref: str, report_ts: datetime) -> str:
         return build_s3_storage_uri(bucket, report_type, report_ref, report_ts)
 
@@ -434,4 +450,5 @@ def build_local_backend(settings: Settings) -> AppBackend:
         source_datasets=_PostgresSourceDatasetRepo(pg),
         metrics=metrics,
         readiness_probes=readiness_probes,
+        online_lag=online_lag,
     )

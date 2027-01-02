@@ -102,14 +102,14 @@ jobs:
           FSP_VALKEY_INTEGRATION: "1"
         run: uv run python -m pytest tests -rs | tee pytest.log
 
-      # A gated test that is skipped proves nothing. Only the Kafka test (own gate, needs
-      # the kafka extra and Redpanda) and the Parquet test (needs pyarrow) may be skipped.
+      # A gated test that is skipped proves nothing. Only the two broker tests (own gate,
+      # run in the broker step below) and the Parquet test (needs pyarrow) may be skipped.
       # The count from pytest's summary line must equal the number of allowed SKIPPED
       # lines, so a log without a skip report cannot pass.
       - name: Fail on an unexpected skip
         shell: bash
         run: |
-          allowed='tests/(fs_core/events/test_kafka_integration|api/test_feature_dataset_export)\.py'
+          allowed='tests/(fs_core/events/test_kafka_integration|api/test_online_admission|api/test_feature_dataset_export)\.py'
           reported="$(tail -n 1 pytest.log | grep -oE '[0-9]+ skipped' | grep -oE '[0-9]+' || echo 0)"
           listed="$(grep -cE "^SKIPPED \[[0-9]+\] ${allowed}:" pytest.log || true)"
           echo "skipped in summary: ${reported}; allowed skips listed: ${listed}"
@@ -118,6 +118,25 @@ jobs:
             exit 1
           fi
 
+      # The broker tests need the kafka extra (the Kafka-protocol client; the broker is
+      # Redpanda). It is installed only for this step: with it present, the tests that
+      # assert a clear error when the extra is missing cannot pass in the run above.
+      - name: Start Redpanda and add the kafka extra
+        run: |
+          docker compose up -d --wait redpanda
+          uv sync --locked --extra dev --extra storage --extra postgres --extra online --extra kafka
+
+      - name: Tests against the broker
+        shell: bash
+        env:
+          FSP_KAFKA_INTEGRATION: "1"
+        run: |
+          uv run python -m pytest tests/fs_core/events/test_kafka_integration.py tests/api/test_online_admission.py -rs | tee pytest-kafka.log
+          if tail -n 1 pytest-kafka.log | grep -q 'skipped'; then
+            echo "a broker test was skipped"
+            exit 1
+          fi
+
       - name: Service logs
         if: failure()
-        run: docker compose logs --no-color postgres minio valkey
+        run: docker compose logs --no-color postgres minio valkey redpanda

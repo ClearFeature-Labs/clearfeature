@@ -1,0 +1,118 @@
+"""Admission control for online work: the length of the online worker's queue.
+
+The API refuses new online requests while the online worker group is more than a
+configured number of messages behind on ``fp.feature-compute.online`` (see
+``_check_online_admission`` in ``api/app.py``). This module provides the queue length:
+
+- ``kafka_group_lag_reader`` asks the broker for the group's committed offsets and the
+  topic's end offsets;
+- ``CachedLag`` keeps one reading for a short interval, so the accept path asks the
+  broker at most once per interval, and turns a failed reading into "unknown".
+
+"Unknown" (``None``) always means admit: this check must not stop intake on its own.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections.abc import Callable, Mapping
+
+
+def lag_from_offsets(
+    committed: Mapping[int, int | None], watermarks: Mapping[int, tuple[int, int]]
+) -> int:
+    """Messages the group has not committed yet, summed over the topic's partitions.
+
+    ``committed`` maps a partition to the group's committed offset (``None`` or a
+    negative value when it has none); ``watermarks`` maps it to ``(low, high)``. A
+    partition without a committed offset counts from ``low``: a new group starts at
+    the earliest retained message.
+    """
+    total = 0
+    for partition, (low, high) in watermarks.items():
+        offset = committed.get(partition)
+        position = low if offset is None or offset < 0 else offset
+        total += max(0, high - position)
+    return total
+
+
+def kafka_group_lag_reader(
+    bootstrap_servers: str,
+    group_id: str,
+    topic: str,
+    client_id: str,
+    timeout_s: float = 1.0,
+) -> Callable[[], int]:
+    """Return a function that reads ``group_id``'s lag on ``topic`` from the broker.
+
+    The client is created on the first call (``confluent-kafka`` is imported lazily,
+    ``kafka`` extra). It only fetches offsets: it never subscribes, so it does not
+    join the group or take partitions from the worker. Every broker call is bounded by
+    ``timeout_s``; a failure raises. Not safe for concurrent calls: use ``CachedLag``.
+    """
+    consumer = None
+
+    def read() -> int:
+        nonlocal consumer
+        from confluent_kafka import Consumer, TopicPartition
+
+        if consumer is None:
+            consumer = Consumer({
+                "bootstrap.servers": bootstrap_servers,
+                "group.id": group_id,
+                "client.id": client_id,
+                "enable.auto.commit": False,
+            })
+        metadata = consumer.list_topics(topic, timeout=timeout_s).topics[topic]
+        if metadata.error is not None:
+            raise RuntimeError(f"topic metadata unavailable: {metadata.error}")
+        partitions = [TopicPartition(topic, p) for p in metadata.partitions]
+        committed = {
+            tp.partition: tp.offset for tp in consumer.committed(partitions, timeout=timeout_s)
+        }
+        watermarks = {
+            tp.partition: consumer.get_watermark_offsets(tp, timeout=timeout_s, cached=False)
+            for tp in partitions
+        }
+        return lag_from_offsets(committed, watermarks)
+
+    return read
+
+
+class CachedLag:
+    """One reading of ``read`` per ``ttl_s`` seconds; a failed reading is ``None``.
+
+    While one thread refreshes, the others get the previous reading instead of
+    waiting for the broker.
+    """
+
+    def __init__(
+        self,
+        read: Callable[[], int | None],
+        ttl_s: float,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._read = read
+        self._ttl_s = ttl_s
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._value: int | None = None
+        self._read_at: float | None = None
+
+    def __call__(self) -> int | None:
+        read_at = self._read_at
+        if read_at is not None and self._clock() - read_at < self._ttl_s:
+            return self._value
+        if not self._lock.acquire(blocking=False):
+            return self._value
+        try:
+            try:
+                value = self._read()
+            except Exception:  # noqa: BLE001 - unknown lag admits; see module docstring
+                value = None
+            self._value = value
+            self._read_at = self._clock()
+            return value
+        finally:
+            self._lock.release()
