@@ -257,8 +257,12 @@ Request rules:
     be met. The lag is the number of messages the online worker group still has to
     consume, counted the way the worker starts (`FSP_KAFKA_AUTO_OFFSET_RESET`).
   * The API reads the lag from the broker at most once per
-    `FSP_ONLINE_LAG_REFRESH_S` (default 1 second) and never decides on an older
-    reading. A request that arrives while the reading is being refreshed is admitted.
+    `FSP_ONLINE_LAG_REFRESH_S` (default 1 second) and never decides on a reading
+    older than two such intervals. A request that arrives while the reading is being
+    refreshed is decided on the previous reading, or admitted when that reading is
+    too old. An interval shorter than one broker read (a few milliseconds locally)
+    therefore lets a share of requests through; keep it at about one second.
+  * `Retry-After` is at least 1.
   * A request with an invalid entity key, no reports, or an unknown view, feature or
     feature group is `400` whatever the queue length.
   * The request is admitted when the lag cannot be read and when there is no lag

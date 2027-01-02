@@ -19,6 +19,11 @@ import time
 from collections.abc import Callable, Mapping
 
 
+# Values of librdkafka's auto.offset.reset that start a group without a committed
+# offset at the end of the partition.
+_FROM_END = ("latest", "largest", "end")
+
+
 def lag_from_offsets(
     committed: Mapping[int, int | None],
     watermarks: Mapping[int, tuple[int, int]],
@@ -30,8 +35,8 @@ def lag_from_offsets(
     negative value when it has none); ``watermarks`` maps it to ``(low, high)``.
 
     A partition without a committed offset counts from where the worker will start:
-    ``low`` with ``auto_offset_reset="earliest"``, ``high`` (nothing to consume) with
-    ``"latest"``. Counting a ``latest`` group from ``low`` would report a queue the
+    ``high`` (nothing to consume) when ``auto_offset_reset`` is ``latest`` or one of
+    its aliases, ``low`` otherwise. Counting a ``latest`` group from ``low`` would report a queue the
     worker never reads, and the refusals it causes would keep that number from falling.
     A committed offset below ``low`` counts from ``low``: those messages are gone.
     """
@@ -39,7 +44,7 @@ def lag_from_offsets(
     for partition, (low, high) in watermarks.items():
         offset = committed.get(partition)
         if offset is None or offset < 0:
-            position = high if auto_offset_reset == "latest" else low
+            position = high if auto_offset_reset in _FROM_END else low
         else:
             position = max(low, offset)
         total += max(0, high - position)
@@ -116,9 +121,9 @@ def build_online_lag(settings) -> CachedLag | None:
 class CachedLag:
     """One reading of ``read`` per ``ttl_s`` seconds; a failed reading is ``None``.
 
-    A reading older than ``ttl_s`` is never returned. While one thread refreshes, the
-    others get ``None`` (unknown, so they are admitted) instead of waiting for the
-    broker or acting on an old reading.
+    While one thread refreshes, the others do not wait for the broker: they get the
+    previous reading while it is younger than two intervals, and ``None`` (unknown, so
+    they are admitted) once it is older. A reading older than that is never returned.
     """
 
     def __init__(
@@ -139,6 +144,8 @@ class CachedLag:
         if read_at is not None and self._clock() - read_at < self._ttl_s:
             return self._value
         if not self._lock.acquire(blocking=False):
+            if read_at is not None and self._clock() - read_at < 2 * self._ttl_s:
+                return self._value
             return None
         try:
             try:

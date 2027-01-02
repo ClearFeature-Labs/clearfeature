@@ -213,7 +213,8 @@ def test_a_latest_group_without_a_commit_has_nothing_queued():
     # report messages it never reads; refusing on that number would keep it from
     # falling, because no new message could arrive to make the worker commit.
     offsets = ({0: None, 1: -1001, 2: 4}, {0: (0, 10), 1: (0, 4), 2: (0, 9)})
-    assert lag_from_offsets(*offsets, auto_offset_reset="latest") == 5
+    for from_end in ("latest", "largest", "end"):  # librdkafka's aliases
+        assert lag_from_offsets(*offsets, auto_offset_reset=from_end) == 5
     assert lag_from_offsets(*offsets, auto_offset_reset="earliest") == 19
 
 
@@ -308,9 +309,11 @@ def test_cached_lag_turns_a_failed_read_into_unknown_for_the_interval():
     assert lag() == 7
 
 
-def test_cached_lag_never_returns_a_reading_older_than_the_interval():
-    # A caller that arrives while another thread refreshes gets "unknown", not the
-    # previous reading (which may be hours old after an idle period) and not a wait.
+@pytest.mark.parametrize(("age", "expected"), [(1.5, 500), (2.0, None), (600.0, None)])
+def test_cached_lag_during_a_refresh_uses_only_a_recent_previous_reading(age, expected):
+    # A caller that arrives while another thread refreshes never waits. It gets the
+    # previous reading while that is younger than two intervals; an older one (hours
+    # old after an idle period) is "unknown".
     import threading
 
     now = [0.0]
@@ -326,12 +329,12 @@ def test_cached_lag_never_returns_a_reading_older_than_the_interval():
 
     lag = CachedLag(read, ttl_s=1.0, clock=lambda: now[0])
     assert lag() == 500
-    now[0] = 600.0
+    now[0] = age
     refreshed = []
     refresher = threading.Thread(target=lambda: refreshed.append(lag()))
     refresher.start()
     assert entered.wait(5)
-    assert lag() is None  # returns at once; the refresh is still in progress
+    assert lag() == expected  # returns at once; the refresh is still in progress
     release.set()
     refresher.join(5)
     assert refreshed == [0]
