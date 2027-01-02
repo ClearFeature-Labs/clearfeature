@@ -18,7 +18,6 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 
-
 # Values of librdkafka's auto.offset.reset that start a group without a committed
 # offset at the end of the partition.
 _FROM_END = ("latest", "largest", "end")
