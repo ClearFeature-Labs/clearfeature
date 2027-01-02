@@ -38,15 +38,19 @@ def _durable(status="completed") -> RequestMetadata:
     return RequestMetadata(request_id="freq_rec_1", updated_at=_NOW, status=status)
 
 
-class _FailingPutStatusStore:
+class _FailingWriteStatusStore:
     """Valkey down for writes, up for reads — the lagging-operational-store case."""
 
     def __init__(self, inner) -> None:
         self._inner = inner
-        self.put_attempts = 0
+        self.write_attempts = 0
 
     def put(self, status) -> None:
-        self.put_attempts += 1
+        self.write_attempts += 1
+        raise RuntimeError("valkey down")
+
+    def update(self, request_id, **changes):
+        self.write_attempts += 1
         raise RuntimeError("valkey down")
 
     def get(self, request_id):
@@ -82,10 +86,10 @@ def test_valkey_write_failure_still_reports_written_from_durable_evidence():
     backend = _backend()
     backend.status.put(_status("pending"))
     backend.metadata.upsert_request(_durable("completed"))
-    failing = _FailingPutStatusStore(backend.status)
+    failing = _FailingWriteStatusStore(backend.status)
     body = _get(_client(dataclasses.replace(backend, status=failing)))
     assert body["metadata_write_status"] == "written"  # durable truth wins
-    assert failing.put_attempts == 1  # repair attempted, failure swallowed
+    assert failing.write_attempts == 1  # repair attempted, failure swallowed
     # Operational store still lags — acceptable; a later read repairs it (below).
 
 
@@ -148,3 +152,25 @@ def test_api_and_durable_projection_agree_after_recovery():
     assert body["metadata_write_status"] == "written"
     assert durable.status == "completed"
     assert backend.status.get("freq_rec_1").metadata_write_status == "written"
+
+
+def test_read_repair_keeps_a_status_written_while_the_durable_row_is_read():
+    # The offline writer is another process: it can record its outcome after the API
+    # has read the status and before the API repairs it.
+    backend = _backend()
+    backend.status.put(dataclasses.replace(_status("pending"), offline_write_status="pending"))
+    backend.metadata.upsert_request(_durable("completed"))
+
+    class _OfflineWriterFinishesDuringRead:
+        def get_request(self, request_id):
+            backend.status.update(request_id, offline_write_status="written")
+            return backend.metadata.get_request(request_id)
+
+    body = _get(_client(dataclasses.replace(
+        backend, metadata=_OfflineWriterFinishesDuringRead()
+    )))
+    assert body["metadata_write_status"] == "written"
+    assert body["offline_write_status"] == "written"
+    stored = backend.status.get("freq_rec_1")
+    assert stored.offline_write_status == "written"
+    assert stored.metadata_write_status == "written"

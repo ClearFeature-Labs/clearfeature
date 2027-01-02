@@ -19,7 +19,7 @@ attempt-limit here: structural results are deterministic, transient failures rep
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from time import perf_counter as _perf_counter
 
@@ -145,12 +145,10 @@ def _mark_metadata_written(request_status_store, request_id: str) -> None:
         current = request_status_store.get(request_id)
         if current is None or current.metadata_write_status == "written":
             return
-        request_status_store.put(
-            replace(
-                current,
-                metadata_write_status="written",
-                updated_at=datetime.now(tz=UTC),
-            )
+        # Merge this one field. Writing back the status read above would erase what
+        # another worker recorded since (the offline writer's outcome).
+        request_status_store.update(
+            request_id, metadata_write_status="written", updated_at=datetime.now(tz=UTC)
         )
     except Exception:  # noqa: BLE001 - never fail projection/commit for status
         pass

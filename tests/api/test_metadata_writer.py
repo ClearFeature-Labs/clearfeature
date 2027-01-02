@@ -772,3 +772,27 @@ def test_status_store_failure_never_blocks_projection_commit():
         [_completed().to_json()], _BrokenStatusStore()
     )
     assert result.status == "ok" and result.committed  # status is observability only
+
+
+def test_marking_metadata_written_keeps_a_status_written_by_another_worker():
+    # The offline writer is another process: it can record its outcome between this
+    # writer's read of the status and its write.
+    inner = _request_status()
+
+    class _OfflineWriterFinishesAfterRead:
+        def get(self, request_id):
+            current = inner.get(request_id)
+            inner.update(request_id, offline_write_status="written")
+            return current
+
+        def put(self, status):
+            inner.put(status)
+
+        def update(self, request_id, **changes):
+            return inner.update(request_id, **changes)
+
+    result, _ = _runner_with_status([_completed().to_json()], _OfflineWriterFinishesAfterRead())
+    assert result.status == "ok" and result.committed
+    stored = inner.get("freq_1")
+    assert stored.metadata_write_status == "written"
+    assert stored.offline_write_status == "written"

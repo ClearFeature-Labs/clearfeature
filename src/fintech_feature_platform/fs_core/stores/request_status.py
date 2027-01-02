@@ -120,8 +120,17 @@ class RequestStatus:
 _FIELD_NAMES = frozenset(f.name for f in dataclasses.fields(RequestStatus))
 
 
+# The online worker records "pending" for these only after it has published the events
+# that the offline writer and the metadata writer act on, so either writer can record
+# its outcome first. A late "pending" must not replace that outcome.
+_SUB_STATUSES = ("offline_write_status", "metadata_write_status")
+
+
 def _apply_changes(existing: RequestStatus, changes: Mapping[str, object]) -> RequestStatus:
     allowed = {k: v for k, v in changes.items() if k in _FIELD_NAMES and k != "request_id"}
+    for name in _SUB_STATUSES:
+        if allowed.get(name) == "pending" and getattr(existing, name) not in (None, "pending"):
+            del allowed[name]
     allowed.setdefault("updated_at", datetime.now(tz=UTC))
     return dataclasses.replace(existing, **allowed)
 
@@ -190,13 +199,23 @@ class ValkeyRequestStatusStore:
         return RequestStatus.from_json(raw)
 
     def update(self, request_id: str, **changes: object) -> RequestStatus | None:
-        existing = self.get(request_id)
-        if existing is None:
-            created = _maybe_create(request_id, changes)
-            if created is None:
-                return None
-            self.put(created)
-            return created
-        merged = _apply_changes(existing, changes)
-        self.put(merged)
-        return merged
+        """Merge ``changes`` into the stored status as one atomic step.
+
+        The API and several workers update the same key. The key is watched from the
+        read to the write, and the merge is redone when another writer got in between,
+        so no writer's fields are lost.
+        """
+        key = status_key(request_id)
+
+        def merge(pipe) -> RequestStatus | None:
+            raw = pipe.get(key)
+            if raw is None:
+                merged = _maybe_create(request_id, changes)
+            else:
+                merged = _apply_changes(RequestStatus.from_json(raw), changes)
+            pipe.multi()
+            if merged is not None:
+                pipe.set(key, merged.to_json(), ex=self._ttl_s)
+            return merged
+
+        return self._client.transaction(merge, key, value_from_callable=True)

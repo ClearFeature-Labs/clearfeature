@@ -624,16 +624,18 @@ def _reconcile_metadata_status(backend: AppBackend, status: RequestStatus) -> Re
         return status
     if durable is None or durable.status != "completed":
         return status
-    repaired = dataclasses.replace(
-        status,
-        metadata_write_status="written",
-        updated_at=datetime.now(tz=UTC),
-    )
+    now = datetime.now(tz=UTC)
     try:
-        backend.status.put(repaired)  # monotonic read-repair; loss-tolerant
-    except Exception:  # noqa: BLE001
-        pass
-    return repaired
+        # Repair this one field with the store's merge. Writing back the status read
+        # above would erase what a worker recorded since (the offline writer's outcome).
+        merged = backend.status.update(
+            status.request_id, metadata_write_status="written", updated_at=now
+        )
+    except Exception:  # noqa: BLE001 - monotonic read-repair; loss-tolerant
+        merged = None
+    if merged is not None:
+        return merged
+    return dataclasses.replace(status, metadata_write_status="written", updated_at=now)
 
 
 def _read_request_result(
