@@ -199,9 +199,11 @@ development-only bypass; to keep authentication on, set `FSP_API_KEYS` instead (
 ## Gated integration tests
 
 Some tests talk to real Postgres, MinIO and Valkey. They are skipped unless their
-`FSP_*_INTEGRATION` variable is `1`. `make verify` and CI start no services and set none
-of these variables, so they never run these tests. Run all of them with one pytest
-command after changing a store, the local backend wiring or the schema:
+`FSP_*_INTEGRATION` variable is `1`. `make verify` and the CI job `verify` start no
+services and set none of these variables, so they never run these tests. The CI job
+`integration` runs them on every pull request and on `main` with the same four gates.
+Run the command below locally after changing a store, the local backend wiring or the
+schema:
 
 ```bash
 uv sync --extra dev --extra storage --extra postgres --extra online
