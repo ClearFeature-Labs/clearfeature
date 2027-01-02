@@ -96,8 +96,8 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      # Schemas 001..008 auto-apply on FIRST init of an empty volume (filename order).
-      # Later migrations on an existing volume are applied manually with psql.
+      # Every infra/postgres/*.sql auto-applies on FIRST init of an empty volume
+      # (filename order). On an existing volume run scripts/apply_postgres_migrations.sh.
       - ./infra/postgres:/docker-entrypoint-initdb.d:ro
     shm_size: "512mb"
     command:
