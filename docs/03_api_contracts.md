@@ -442,9 +442,15 @@ Status store semantics:
   the same response fields and these differences:
   * `started_at` is `null` (the projection does not record it);
   * `metadata_write_status` is `written` (the projection row is the evidence);
-  * `offline_write_status` is `failed_dlq` when the offline write was dead-lettered
-    and `null` otherwise. The projection records the offline write as requested
-    but not as completed, so it cannot report `written`.
+  * `offline_write_status` is `failed_dlq` when the projection recorded a
+    dead-lettered offline write and `null` otherwise. The projection records the
+    offline write as requested but not as completed, so it cannot report `written`;
+  * `status` is the last state the projection recorded. A request whose completion
+    never reached the projection stays `accepted`;
+  * `created_at`, `updated_at` and `finished_at` are the times the metadata writer
+    recorded the events, not the worker's own times. `finished_at` is `null` for a
+    failed request, and `requested_features` is empty when the request event itself
+    was not projected.
 * `404` when neither the status entry nor a complete projection row exists. A
   projection row that lacks a field the response requires counts as missing.
 * `503` with `{"detail": "request metadata store unavailable"}` when the status

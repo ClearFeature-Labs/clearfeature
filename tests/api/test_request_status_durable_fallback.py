@@ -108,6 +108,22 @@ def test_fallback_reports_a_dead_lettered_offline_write():
     assert body["error"] == "append_failed"
 
 
+def test_fallback_reports_the_last_state_the_projection_recorded():
+    # Only the request event was projected (the completion never reached the
+    # projection): the row is complete, so it is served, with the state it holds.
+    backend = _backend()
+    backend.metadata.upsert_request(_durable(
+        status="accepted", online_write_status=None, offline_write_status=None,
+        finished_at=None,
+    ))
+    response = _client(backend).get("/v1/feature-requests/freq_old_1")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "accepted"
+    assert body["finished_at"] is None
+    assert body["online_write_status"] is None
+
+
 def test_live_status_entry_still_wins_over_the_projection():
     backend = _backend()
     backend.metadata.upsert_request(_durable(status="completed"))
