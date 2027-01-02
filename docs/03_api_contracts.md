@@ -447,10 +447,11 @@ Status store semantics:
     offline write as requested but not as completed, so it cannot report `written`;
   * `status` is the last state the projection recorded. A request whose completion
     never reached the projection stays `accepted`;
-  * `created_at`, `updated_at` and `finished_at` are the times the metadata writer
-    recorded the events, not the worker's own times. `finished_at` is `null` for a
-    failed request, and `requested_features` is empty when the request event itself
-    was not projected.
+  * `updated_at` and `finished_at` are the times the metadata writer recorded the
+    events, not the worker's own times, and `finished_at` is usually `null` for a
+    failed request. `created_at` is the time the API accepted the request;
+  * when the request event itself was not projected, `requested_features` is empty
+    and `created_at` is the time of the first projected event.
 * `404` when neither the status entry nor a complete projection row exists. A
   projection row that lacks a field the response requires counts as missing.
 * `503` with `{"detail": "request metadata store unavailable"}` when the status
